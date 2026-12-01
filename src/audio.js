@@ -1,0 +1,123 @@
+// Sound effects are synthesised; the voice is pre-recorded clips in /voice.
+import { settings } from './settings.js';
+
+let ac = null;
+const ctx = () => (ac ||= new AudioContext());
+const buffers = new Map();
+let voiceGain = null, sfxGain = null, musicGain = null;
+let speaking = null;
+
+function buses() {
+  if (sfxGain) return;
+  const c = ctx();
+  sfxGain = c.createGain(); sfxGain.connect(c.destination);
+  voiceGain = c.createGain(); voiceGain.gain.value = 1.1; voiceGain.connect(c.destination);
+  musicGain = c.createGain(); musicGain.gain.value = 0.0; musicGain.connect(c.destination);
+}
+
+export function unlock() {
+  buses();
+  return ctx().resume();
+}
+
+export async function loadVoice(ids) {
+  buses();
+  await Promise.all(ids.filter((id) => !buffers.has(id)).map(async (id) => {
+    buffers.set(id, null);
+    try {
+      const r = await fetch(`/voice/${id}.mp3`);
+      buffers.set(id, await ctx().decodeAudioData(await r.arrayBuffer()));
+    } catch { buffers.delete(id); }
+  }));
+}
+
+// Plays one clip, cutting off the one before so lines never pile up.
+export function say(id, { after = 0 } = {}) {
+  if (!settings.voice) return Promise.resolve();
+  const buf = buffers.get(id);
+  if (!buf) { loadVoice([id]).then(() => buffers.get(id) && say(id, { after })); return Promise.resolve(); }
+  buses();
+  try { speaking?.stop(); } catch {}
+  const s = ctx().createBufferSource();
+  s.buffer = buf;
+  s.connect(voiceGain);
+  s.start(ctx().currentTime + after);
+  speaking = s;
+  // duck the music under speech
+  musicGain.gain.setTargetAtTime(settings.music ? 0.02 : 0, ctx().currentTime, 0.05);
+  return new Promise((res) => (s.onended = () => { musicGain.gain.setTargetAtTime(settings.music ? 0.06 : 0, ctx().currentTime, 0.3); res(); }));
+}
+
+export function tone(f0, f1, dur, type = 'sine', vol = 0.12, delay = 0, dest) {
+  if (!settings.sound) return;
+  buses();
+  const c = ctx(), t = c.currentTime + delay;
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(dest || sfxGain); o.start(t); o.stop(t + dur + 0.05);
+}
+
+let noiseBuf = null;
+export function noise(dur, freq, q = 1, vol = 0.1, type = 'bandpass', delay = 0) {
+  if (!settings.sound) return;
+  buses();
+  const c = ctx(), t = c.currentTime + delay;
+  if (!noiseBuf) {
+    noiseBuf = c.createBuffer(1, c.sampleRate * 1.5, c.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const s = c.createBufferSource(); s.buffer = noiseBuf;
+  const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+  const g = c.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f); f.connect(g); g.connect(sfxGain);
+  s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05);
+}
+
+// A wooden clack: two short knocks of filtered noise plus a hollow body tone.
+export const clack = (delay = 0, pitch = 1) => {
+  noise(0.04, 2800 * pitch, 6, 0.22, 'bandpass', delay);
+  tone(420 * pitch, 300 * pitch, 0.07, 'triangle', 0.07, delay);
+};
+
+export const sfx = {
+  shoot: () => { tone(700, 1100, 0.06, 'square', 0.025); noise(0.05, 1500, 1.5, 0.05); },
+  hit: () => { clack(0, 1); tone(330, 220, 0.1, 'triangle', 0.06); },
+  wrong: () => { noise(0.5, 5200, 0.6, 0.06, 'highpass'); tone(160, 120, 0.18, 'sine', 0.05); },
+  bead: (i = 0) => clack(0.04 + i * 0.05, 1.2 + Math.random() * 0.3),
+  defeat: () => {
+    for (let i = 0; i < 7; i++) clack(i * 0.045, 0.8 + Math.random() * 0.6);
+    [523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.18, 'triangle', 0.07, 0.12 + i * 0.07));
+  },
+  whistle: (len = 0.5) => {
+    tone(880, 900, len, 'sine', 0.06); tone(1108, 1130, len, 'sine', 0.05);
+    noise(len, 2400, 2, 0.05, 'bandpass');
+  },
+  chuff: () => noise(0.12, 600, 0.8, 0.05, 'lowpass'),
+  star: (i) => tone(880 * Math.pow(1.26, i), 880 * Math.pow(1.26, i), 0.25, 'triangle', 0.08, i * 0.18),
+  thud: () => { tone(90, 50, 0.3, 'sine', 0.2); noise(0.2, 300, 1, 0.15, 'lowpass'); },
+};
+
+// A small music-box loop that plays under the game; off unless chosen.
+let musicTimer = null;
+const TUNE = [72, 76, 79, 76, 74, 77, 81, 77, 72, 76, 79, 84, 83, 79, 77, 74];
+export function music(on) {
+  buses();
+  clearInterval(musicTimer);
+  musicGain.gain.setTargetAtTime(on ? 0.06 : 0, ctx().currentTime, 0.3);
+  if (!on) return;
+  let i = 0;
+  musicTimer = setInterval(() => {
+    if (!settings.music) return;
+    const n = TUNE[i++ % TUNE.length], f = 440 * Math.pow(2, (n - 69) / 12);
+    tone(f, f, 0.9, 'sine', 0.5, 0, musicGain);
+    tone(f * 2, f * 2, 0.4, 'sine', 0.12, 0, musicGain);
+  }, 340);
+}
