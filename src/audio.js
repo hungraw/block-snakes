@@ -20,22 +20,24 @@ export function unlock() {
   return ctx().resume();
 }
 
-export async function loadVoice(ids) {
+const loading = new Map();
+function fetchVoice(id) {
+  if (!loading.has(id)) loading.set(id, fetch(`/voice/${id}.mp3`).then((r) => r.arrayBuffer()).then((b) => ctx().decodeAudioData(b))
+    .then((buf) => buffers.set(id, buf), () => loading.delete(id)));
+  return loading.get(id);
+}
+
+export function loadVoice(ids) {
   buses();
-  await Promise.all(ids.filter((id) => !buffers.has(id)).map(async (id) => {
-    buffers.set(id, null);
-    try {
-      const r = await fetch(`/voice/${id}.mp3`);
-      buffers.set(id, await ctx().decodeAudioData(await r.arrayBuffer()));
-    } catch { buffers.delete(id); }
-  }));
+  return Promise.all(ids.map(fetchVoice));
 }
 
 // Plays one clip, cutting off the one before so lines never pile up.
 export function say(id, { after = 0 } = {}) {
   if (!settings.voice) return Promise.resolve();
   const buf = buffers.get(id);
-  if (!buf) { loadVoice([id]).then(() => buffers.get(id) && say(id, { after })); return Promise.resolve(); }
+  // a clip asked for while still loading plays as soon as it arrives
+  if (!buf) return fetchVoice(id).then(() => buffers.get(id) && say(id, { after }));
   buses();
   try { speaking?.stop(); } catch {}
   const s = ctx().createBufferSource();

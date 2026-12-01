@@ -39,12 +39,10 @@ export function makeHud({ onKeyTap }) {
   document.body.classList.toggle('hands-off', !settings.hands);
 
   const hint = $('.hint');
-  let nextK = null;
   const hud = {
     keyEl,
     relabel,
     setNext(k) {
-      nextK = k;
       keysEl.querySelectorAll('.key.next').forEach((n) => n.classList.remove('next'));
       document.querySelectorAll('.hand .finger.go').forEach((n) => n.classList.remove('go'));
       if (k == null) { hint.style.visibility = 'hidden'; return; }
@@ -85,7 +83,6 @@ export function makeHud({ onKeyTap }) {
       $('.card.done').hidden = false;
     },
     hideDone() { $('.card.done').hidden = true; },
-    get nextK() { return nextK; },
   };
   return hud;
 }

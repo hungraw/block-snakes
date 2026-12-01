@@ -26,7 +26,7 @@ const hud = makeHud({ onKeyTap: (k) => handleKey(k) });
 // --- run state
 let cur = { w: 0, s: 0 };
 let queue = [], qi = 0, snake = null, spawnAt = 0, worldShown = -1;
-let wrongs = 0, missRow = 0, combo = 0, stars = 0, idle = 0, lastHelp = 0;
+let wrongs = 0, missRow = 0, combo = 0, idle = 0, lastHelp = 0;
 let speed = 0, mode = 'play', shake = 0, started = false;
 let doneNext = null;
 
@@ -258,7 +258,7 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-const look = new THREE.Vector3(), lookSm = new THREE.Vector3();
+const look = new THREE.Vector3(), lookSm = new THREE.Vector3(), tmp = new THREE.Vector3(), SUN = new THREE.Vector3(-12, 20, 8);
 let chuffT = 0;
 const clock = new THREE.Clock();
 function loop() {
@@ -277,7 +277,7 @@ function loop() {
   if (shake > 0) { shake = Math.max(0, shake - dt); camera.position.x += Math.sin(t * 70) * shake * 0.08; }
   const fa = curve.frame(game.u + 9 / curve.length);
   look.copy(fa.p).addScaledVector(UP, 0.5);
-  if (snake && !snake.gone) look.lerp(snake.head.getWorldPosition(new THREE.Vector3()), 0.4);
+  if (snake && !snake.gone) look.lerp(snake.head.getWorldPosition(tmp), 0.4);
   if (lookSm.lengthSq() === 0) lookSm.copy(look);
   lookSm.lerp(look, Math.min(1, dt * 3));
   camera.lookAt(lookSm);
@@ -295,7 +295,7 @@ function loop() {
       if (k != null && started) say(itemVoice(snake.seq.length === 1 ? k : snake.seq)).then(() => say(`fg_${FINGER[k]}`));
     }
   }
-  stage.sun.position.copy(f.p).add(new THREE.Vector3(-12, 20, 8));
+  stage.sun.position.copy(f.p).add(SUN);
   stage.sun.target.position.copy(f.p);
   chimney.position.y = -0.42 + Math.abs(Math.sin(t * 9)) * 0.01 * (speed > 0.3 ? 1 : 0);
   game.particles.update(dt);
@@ -303,7 +303,7 @@ function loop() {
   requestAnimationFrame(loop);
 }
 
-if (import.meta.env.DEV) window.__g = { get snake() { return snake; }, get mode() { return mode; }, get qi() { return qi; }, get spawnAt() { return spawnAt; }, game };
+if (import.meta.env.DEV) window.__g = { get snake() { return snake; }, get mode() { return mode; }, get qi() { return qi; }, get spawnAt() { return spawnAt; }, game, renderer };
 
 document.fonts.load('64px ABeeZee').finally(() => {
   const s = new URLSearchParams(location.search);
@@ -315,6 +315,8 @@ document.fonts.load('64px ABeeZee').finally(() => {
     document.body.insertAdjacentHTML('beforeend', '<div class="og-card"><h1>Block Snakes</h1><p>A typing game for kids. Made for poidh bounty #1573.</p></div>');
     const near = setInterval(() => { if (snake) { game.u = (snake.u - 4 / curve.length + 1) % 1; clearInterval(near); } }, 100);
   }
+  // dev only: ?autoplay types every next key, for headless play tests
+  if (import.meta.env.DEV && s.has('autoplay')) setInterval(() => handleKey(mode === 'done' ? ' ' : snake && !snake.gone ? snake.next() ?? 'x' : 'x'), 250);
   startStop(start.w, start.s);
   requestAnimationFrame(loop);
 });

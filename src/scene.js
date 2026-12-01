@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const UP = new THREE.Vector3(0, 1, 0);
 export const PAINT = ['#d8392b', '#f2b029', '#2f6fc0', '#35994a'];
@@ -28,28 +29,95 @@ export const grain = (base, w, h, x) => {
   }
 };
 
-const faceCache = new Map();
+const grainTiles = new Map();
+function grainTile(size) {
+  if (!grainTiles.has(size)) {
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    grain('#f4dcae', size, size, c.getContext('2d'));
+    grainTiles.set(size, c);
+  }
+  return grainTiles.get(size);
+}
+
 // One face of an alphabet block. ' ' draws a little space bar.
+function drawFace(x, ch, color, size) {
+  const k = size / 256, w = size, h = size;
+  x.drawImage(grainTile(size), 0, 0);
+  x.strokeStyle = color; x.lineWidth = 26 * k;
+  x.strokeRect(20 * k, 20 * k, w - 40 * k, h - 40 * k);
+  x.fillStyle = color;
+  if (ch === ' ') {
+    x.beginPath(); x.roundRect(56 * k, 150 * k, 144 * k, 40 * k, 14 * k); x.fill();
+    return;
+  }
+  x.font = `${170 * k}px ABeeZee`;
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.lineWidth = 10 * k; x.lineJoin = 'round';
+  x.strokeText(ch, w / 2, h * 0.54); x.fillText(ch, w / 2, h * 0.54);
+}
+
+const faceCache = new Map();
 export function letterFace(ch, color, size = 256) {
   const id = `${ch}|${color}|${size}`;
-  if (faceCache.has(id)) return faceCache.get(id);
-  const tx = canvasTex(size, size, (x, w, h) => {
-    const k = size / 256;
-    grain('#f4dcae', w, h, x);
-    x.strokeStyle = color; x.lineWidth = 26 * k;
-    x.strokeRect(20 * k, 20 * k, w - 40 * k, h - 40 * k);
-    x.fillStyle = color;
-    if (ch === ' ') {
-      x.beginPath(); x.roundRect(56 * k, 150 * k, 144 * k, 40 * k, 14 * k); x.fill();
-      return;
+  if (!faceCache.has(id)) faceCache.set(id, canvasTex(size, size, (x) => drawFace(x, ch, color, size)));
+  return faceCache.get(id);
+}
+
+// Every scenery block face (26 letters x 4 paints) on one texture, so all scenery blocks share one material.
+const LETTERS = 'abcdefghijklmnopqrstuvwxyz', COLS = 13, ROWS = 8, CELL = 128;
+let atlasMat = null;
+const atlasGeos = new Map();
+function atlasBlock(ch, color) {
+  atlasMat ||= new THREE.MeshStandardMaterial({ roughness: 0.55, map: canvasTex(COLS * CELL, ROWS * CELL, (x) => {
+    for (let i = 0; i < 104; i++) {
+      x.save(); x.translate((i % COLS) * CELL, Math.floor(i / COLS) * CELL);
+      drawFace(x, LETTERS[i % 26], PAINT[Math.floor(i / 26)], CELL);
+      x.restore();
     }
-    x.font = `${170 * k}px ABeeZee`;
-    x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.lineWidth = 10 * k; x.lineJoin = 'round';
-    x.strokeText(ch, w / 2, h * 0.54); x.fillText(ch, w / 2, h * 0.54);
+  }) });
+  const i = PAINT.indexOf(color) * 26 + LETTERS.indexOf(ch);
+  if (!atlasGeos.has(i)) {
+    const g = new THREE.BoxGeometry(1, 1, 1), uv = g.attributes.uv;
+    const col = i % COLS, row = Math.floor(i / COLS);
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, (col + uv.getX(k)) / COLS, (ROWS - 1 - row + uv.getY(k)) / ROWS);
+    atlasGeos.set(i, g);
+  }
+  return new THREE.Mesh(atlasGeos.get(i), atlasMat);
+}
+
+// Merges static scenery into one mesh per look, so hundreds of draw calls become a few dozen.
+function bake(group) {
+  group.updateMatrixWorld(true);
+  const buckets = new Map();
+  group.traverse((o) => {
+    if (!o.isMesh) return;
+    const mats = [].concat(o.material);
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    g.applyMatrix4(o.matrixWorld);
+    const wp = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
+    const slice = Math.floor((Math.atan2(wp.z, wp.x) + Math.PI) / (Math.PI / 4));
+    const parts = Array.isArray(o.material) ? g.groups : [{ start: 0, count: g.attributes.position.count, materialIndex: 0 }];
+    for (const { start, count, materialIndex } of parts) {
+      const m = mats[materialIndex];
+      if (!m.visible) continue;
+      // split the room into slices so off-screen scenery is still skipped
+      const key = `${m.type}${m.color.getHex()}${m.map?.uuid}${m.roughness}${m.side}|${slice}`;
+      const sub = new THREE.BufferGeometry();
+      for (const n of ['position', 'normal', 'uv']) {
+        const a = g.attributes[n];
+        sub.setAttribute(n, new THREE.BufferAttribute(a.array.slice(start * a.itemSize, (start + count) * a.itemSize), a.itemSize));
+      }
+      if (!buckets.has(key)) buckets.set(key, { m, geos: [] });
+      buckets.get(key).geos.push(sub);
+    }
   });
-  faceCache.set(id, tx);
-  return tx;
+  group.clear();
+  for (const { m, geos } of buckets.values()) {
+    const mesh = new THREE.Mesh(mergeGeometries(geos), m);
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+  }
 }
 
 // The track: a closed loop with one raised bridge.
@@ -115,6 +183,10 @@ function trackSide(curve, sx, mat, M = 1600) {
   geo.setIndex(idx); geo.computeVertexNormals();
   return new THREE.Mesh(geo, mat);
 }
+
+const wood = canvasTex(256, 256, (x, w, h) => grain('#e3bd85', w, h, x));
+wood.wrapS = wood.wrapT = THREE.RepeatWrapping;
+export const woodMat = new THREE.MeshStandardMaterial({ map: wood, roughness: 0.55 });
 
 export function makeStage(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -185,9 +257,6 @@ export function makeStage(canvas) {
     scene.add(frame, win);
   }
 
-  const wood = canvasTex(256, 256, (x, w, h) => grain('#e3bd85', w, h, x));
-  wood.wrapS = wood.wrapT = THREE.RepeatWrapping;
-  const woodMat = new THREE.MeshStandardMaterial({ map: wood, roughness: 0.55 });
   const grooveMat = new THREE.MeshStandardMaterial({ color: '#8d6236', roughness: 0.8 });
   scene.add(ribbon(curve, 0.5, 0.14, woodMat));
   scene.add(ribbon(curve, 0.05, 0.142, grooveMat, -0.22));
@@ -208,23 +277,16 @@ export function makeStage(canvas) {
   const dressing = new THREE.Group();
   scene.add(dressing);
 
-  return { renderer, scene, camera, curve, sun, dressing, mats: { wood, woodMat } };
+  return { renderer, scene, camera, curve, sun, dressing };
 }
 
-const geoBox = new THREE.BoxGeometry(1, 1, 1);
-const blockMatCache = new Map();
-export function blockMat(ch, color) {
-  const id = ch + color;
-  if (!blockMatCache.has(id)) blockMatCache.set(id, new THREE.MeshStandardMaterial({ map: letterFace(ch, color, 128), roughness: 0.55 }));
-  return blockMatCache.get(id);
-}
 
 // Each world dresses the same room differently.
 export function dressWorld(stage, worldId) {
-  const { dressing, curve, scene } = stage;
+  const { dressing, curve } = stage;
+  dressing.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); if (o.userData.own) o.material.map.dispose(); } });
   dressing.clear();
   const add = (o) => { o.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } }); dressing.add(o); return o; };
-  const letters = 'abcdefghijklmnopqrstuvwxyz';
 
   const rugCols = { rug: ['#1f8a8a', '#f2b029', '#1f8a8a', '#e86f51', '#1f8a8a', '#f4e3c4', '#1f8a8a'], blocks: ['#5a7fc4', '#f4e3c4', '#5a7fc4', '#f2b029', '#5a7fc4'], books: ['#8a3b55', '#f2b029', '#8a3b55', '#f4e3c4', '#8a3b55'], toybox: ['#35994a', '#f4e3c4', '#d8392b', '#f4e3c4', '#35994a', '#2f6fc0', '#35994a'] }[worldId];
   const rugTex = canvasTex(64, 1024, (x, w, h) => {
@@ -235,7 +297,7 @@ export function dressWorld(stage, worldId) {
   const uv = rug.geometry.attributes.uv, rp = rug.geometry.attributes.position;
   for (let i = 0; i < uv.count; i++) { const r = Math.hypot(rp.getX(i), rp.getY(i)); uv.setXY(i, 0.5, (r - 29) / 20); }
   rug.rotation.x = -Math.PI / 2; rug.position.y = 0.01; rug.receiveShadow = true;
-  dressing.add(rug);
+  rug.userData.own = true;
 
   const towers = (count, maxH) => {
     for (let t = 0; t < count; t++) {
@@ -243,8 +305,7 @@ export function dressWorld(stage, worldId) {
       const hgt = Math.floor(rand(1, maxH));
       const s = rand(0.7, 1.2);
       for (let k = 0; k < hgt; k++) {
-        const ch = letters[Math.floor(rand(0, 26))];
-        const b = new THREE.Mesh(geoBox, blockMat(ch, PAINT[(k + t) % 4]));
+        const b = atlasBlock(pick(LETTERS), PAINT[(k + t) % 4]);
         b.scale.setScalar(s);
         b.position.set(base.x + rand(-0.08, 0.08), s / 2 + k * s, base.z + rand(-0.08, 0.08));
         b.rotation.y = rand(-0.4, 0.4);
@@ -301,7 +362,7 @@ export function dressWorld(stage, worldId) {
           tun.add(roof);
         } else if (kind === 'blocks') {
           for (const sx of [-1, 1]) for (let y = 0; y < 3; y++) {
-            const b = new THREE.Mesh(geoBox, blockMat(letters[(y * 7 + k * 3 + 26) % 26], PAINT[(y + k + 4) % 4]));
+            const b = atlasBlock(LETTERS[(y * 7 + k * 3 + 26) % 26], PAINT[(y + k + 4) % 4]);
             b.scale.setScalar(0.8); b.position.set(sx * 1.05, 0.4 + y * 0.8, k * 0.82);
             tun.add(b);
           }
@@ -363,7 +424,7 @@ export function dressWorld(stage, worldId) {
           ring.rotation.x = Math.PI / 2; ring.position.y = 0.2 + k * 0.36;
           g.add(ring);
         }
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.2, 10), stage.mats.woodMat);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 2.2, 10), woodMat);
         pole.position.y = 1.1; g.add(pole);
       }
       g.position.copy(p); g.scale.setScalar(rand(0.9, 1.4));
@@ -377,6 +438,8 @@ export function dressWorld(stage, worldId) {
   if (worldId === 'blocks') { towers(110, 8); balls(3); tunnels('blocks', T); }
   if (worldId === 'books') { shelves(60); crayons(12); tunnels('books', T); }
   if (worldId === 'toybox') { toys(45); balls(10); towers(20, 4); tunnels('box', T); }
+  bake(dressing);
+  dressing.add(rug);
 }
 
 export class Particles {

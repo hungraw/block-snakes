@@ -1,12 +1,10 @@
 import * as THREE from 'three';
-import { PAINT, rand, pick, letterFace, canvasTex, grain } from './scene.js';
+import { PAINT, rand, letterFace, woodMat } from './scene.js';
 import { settings } from './settings.js';
 import { sfx } from './audio.js';
 
 const beadGeo = new THREE.SphereGeometry(1, 20, 14).scale(1, 1, 0.8);
 const paintMats = PAINT.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.3 }));
-const woodTex = canvasTex(256, 256, (x, w, h) => grain('#e3bd85', w, h, x));
-const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.55 });
 const white = new THREE.MeshStandardMaterial({ color: '#fdfaf2', roughness: 0.4 });
 const black = new THREE.MeshStandardMaterial({ color: '#151515', roughness: 0.3 });
 const tongueMat = new THREE.MeshStandardMaterial({ color: '#e0405a', roughness: 0.4 });
@@ -14,41 +12,54 @@ const chipGeo = new THREE.BoxGeometry(0.07, 0.07, 0.07);
 const starGeo = new THREE.OctahedronGeometry(0.09);
 const starMat = new THREE.MeshStandardMaterial({ color: '#f2b029', emissive: '#7a5200', roughness: 0.3 });
 
+const V = new THREE.Vector3();
 const show = (ch) => (settings.capitals ? ch.toUpperCase() : ch);
 
+const blockMats = new Map(), blockGeos = new Map();
 export function makeBlock(ch, color, size) {
-  const mat = new THREE.MeshStandardMaterial({ map: letterFace(show(ch), color), roughness: 0.5 });
-  const b = new THREE.Mesh(new THREE.BoxGeometry(size, size, size), mat);
+  const id = show(ch) + color;
+  if (!blockMats.has(id)) blockMats.set(id, new THREE.MeshStandardMaterial({ map: letterFace(show(ch), color), roughness: 0.5 }));
+  if (!blockGeos.has(size)) blockGeos.set(size, new THREE.BoxGeometry(size, size, size));
+  const b = new THREE.Mesh(blockGeos.get(size), blockMats.get(id));
   b.castShadow = true;
-  b.userData.size = size;
   return b;
 }
 
+const G = {
+  skull: new THREE.SphereGeometry(0.3, 28, 20),
+  eye: new THREE.CircleGeometry(0.085, 24),
+  pupil: new THREE.CircleGeometry(0.045, 20),
+  smile: new THREE.TorusGeometry(0.09, 0.012, 6, 20, Math.PI),
+  mouth: new THREE.CircleGeometry(0.06, 20),
+  fork: new THREE.BoxGeometry(0.018, 0.012, 0.12),
+  stem: new THREE.BoxGeometry(0.03, 0.012, 0.14),
+};
+
 function makeHead(color) {
   const h = new THREE.Group();
-  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.3, 28, 20), color);
+  const skull = new THREE.Mesh(G.skull, color);
   skull.scale.set(1.05, 0.9, 1.2);
   h.add(skull);
   const pupils = [];
   for (const sx of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.CircleGeometry(0.085, 24), white);
+    const eye = new THREE.Mesh(G.eye, white);
     eye.position.set(sx * 0.15, 0.1, 0.33); eye.rotation.y = sx * 0.35;
-    const pup = new THREE.Mesh(new THREE.CircleGeometry(0.045, 20), black);
+    const pup = new THREE.Mesh(G.pupil, black);
     pup.position.set(sx * 0.15, 0.1, 0.336); pup.rotation.y = sx * 0.35;
     h.add(eye, pup);
     pupils.push(pup);
   }
-  const smile = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.012, 6, 20, Math.PI), black);
+  const smile = new THREE.Mesh(G.smile, black);
   smile.position.set(0, -0.04, 0.35); smile.rotation.z = Math.PI;
-  const mouth = new THREE.Mesh(new THREE.CircleGeometry(0.06, 20), black);
+  const mouth = new THREE.Mesh(G.mouth, black);
   mouth.position.set(0, -0.08, 0.352); mouth.scale.y = 0.6; mouth.visible = false;
   const tongue = new THREE.Group();
   for (const sx of [-1, 1]) {
-    const fork = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.012, 0.12), tongueMat);
+    const fork = new THREE.Mesh(G.fork, tongueMat);
     fork.position.set(sx * 0.02, 0, 0.12); fork.rotation.y = sx * 0.3;
     tongue.add(fork);
   }
-  const stem = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.012, 0.14), tongueMat);
+  const stem = new THREE.Mesh(G.stem, tongueMat);
   stem.position.z = 0.05;
   tongue.add(stem);
   tongue.position.set(0, -0.08, 0.33);
@@ -131,10 +142,9 @@ export class Snake {
     const e = 1 - Math.pow(1 - Math.min(1, this.age / 0.55), 3);
     const pop = this.age < 0.55 ? 1 + Math.sin(e * Math.PI) * 0.15 : 1;
     this.group.scale.setScalar(Math.max(0.01, e * pop * this.k));
-    const look = camPos.clone(); look.y = this.group.position.y;
-    this.group.lookAt(look);
+    this.group.lookAt(V.copy(camPos).setY(this.group.position.y));
 
-    const p = new THREE.Vector3();
+    const p = V;
     for (let k = 0; k < this.segs.length; k++) {
       const s = (k + 1) / (this.n + 1);
       this.bodyPoint(s, t, p);
@@ -179,7 +189,6 @@ export class Snake {
     return b.getWorldPosition(new THREE.Vector3());
   }
 
-  blockPoint(i) { return this.blocks[i].getWorldPosition(new THREE.Vector3()); }
 
   // A shot landed on block i.
   hit() {
@@ -262,7 +271,7 @@ export class Boss extends Snake {
     }
     super.update(dt, t, camPos);
     if (this.stage === 0) {
-      const p = new THREE.Vector3();
+      const p = V;
       this.blocks.forEach((b, i) => {
         if (b.parent !== this.group) return;
         const s = (b.userData.seg + 1) / (this.n + 1);
@@ -303,5 +312,3 @@ export class Boss extends Snake {
   }
 }
 
-export const sharedMats = { paintMats, woodMat, chipGeo, starGeo, starMat };
-export { pick };
