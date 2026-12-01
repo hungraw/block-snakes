@@ -301,7 +301,7 @@ export function dressWorld(stage, worldId) {
 
   const towers = (count, maxH) => {
     for (let t = 0; t < count; t++) {
-      const base = besideRail(curve, 2.4, 15);
+      const base = besideRail(curve, 3.2, 15);
       const hgt = Math.floor(rand(1, maxH));
       const s = rand(0.7, 1.2);
       for (let k = 0; k < hgt; k++) {
