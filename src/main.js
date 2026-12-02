@@ -464,7 +464,7 @@ document.fonts.load('64px ABeeZee').finally(() => {
   // dev only: ?og poses the share image (npm run og)
   if (import.meta.env.DEV && s.has('og')) {
     document.body.classList.add('og');
-    const near = setInterval(() => { if (snake) { game.u = (snake.u - 6 / curve.length + 1) % 1; clearInterval(near); } }, 100);
+    const near = setInterval(() => { if (snake) { game.u = (snake.u - 4.4 / curve.length + 1) % 1; clearInterval(near); } }, 100);
   }
   // dev only: ?autoplay types every next key, for headless play tests
   if (import.meta.env.DEV && s.has('autoplay')) setInterval(() => handleKey(mode === 'done' ? ' ' : snake && !snake.gone ? snake.next() ?? 'x' : 'x'), +(s.get('autoplay') || 250));

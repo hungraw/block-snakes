@@ -1,11 +1,19 @@
 <!doctype html><html><head><style>
 @font-face { font-family: ABeeZee; src: url(../public/fonts/abeezee-400-latin.woff2); }
-html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; font-family: ABeeZee; }
-body { background: url(.og-plain.png); }
-.card { position: absolute; left: 40px; bottom: 40px; background: #fff7e2; border-radius: 26px; padding: 22px 30px 20px; box-shadow: 0 16px 40px rgb(58 36 16 / 0.3); color: #3a2410; }
-h1 { margin: 0; font-weight: 400; font-size: 64px; line-height: 1; }
-p { margin: 12px 0 0; font-size: 26px; color: #6b4a2a; }
-.tag { display: inline-block; margin-left: 6px; padding: 3px 12px; border-radius: 999px; background: #f2b02933; color: #8a5a10; }
+html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; font-family: ABeeZee; color: #3a2410; }
+.bg { position: absolute; inset: 0; background: url(.og-plain.png) 62% center / cover; filter: brightness(1.22) saturate(1.2) contrast(1.04); }
+.title { position: absolute; left: 44px; bottom: 112px; display: grid; gap: 14px; }
+.row { display: flex; gap: 8px; }
+.row span { width: 74px; height: 74px; display: grid; place-items: center; padding-bottom: 6px; box-sizing: border-box; font-size: 56px; border-radius: 10px; background: #f4dcae; color: var(--c); box-shadow: inset 0 0 0 7px var(--c), 0 14px 26px rgb(58 36 16 / .35); }
+.row span:nth-child(4n+1) { --c: #d8392b; rotate: -4deg; } .row span:nth-child(4n+2) { --c: #f2b029; rotate: 3deg; translate: 0 4px; }
+.row span:nth-child(4n+3) { --c: #2f6fc0; rotate: -2deg; } .row span:nth-child(4n) { --c: #35994a; rotate: 4deg; translate: 0 -3px; }
+.pill { position: absolute; background: #fff7e2; box-shadow: 0 10px 28px rgb(58 36 16 / .3); }
+.line { left: 44px; bottom: 36px; font-size: 30px; padding: 8px 18px; border-radius: 14px; }
+.tag { right: 34px; top: 30px; font-size: 24px; padding: 12px 22px; border-radius: 999px; }
+.tag b { font-weight: 400; color: #b0731a; }
 </style></head><body>
-<div class="card"><h1>Block Snakes</h1><p>a typing game for kids, made for <span class="tag">poidh bounty #1573</span></p></div>
+<div class="bg"></div>
+<div class="title"><div class="row"><span>B</span><span>l</span><span>o</span><span>c</span><span>k</span></div><div class="row"><span>S</span><span>n</span><span>a</span><span>k</span><span>e</span><span>s</span></div></div>
+<div class="pill line">Type the letter. Knock the block off.</div>
+<div class="pill tag">made for <b>poidh bounty #1573</b></div>
 </body></html>
