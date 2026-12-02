@@ -50,8 +50,10 @@ let cur = { w: 0, s: 0 };
 let queue = [], qi = 0, snake = null, spawnAt = 0, worldShown = -1;
 let wrongs = 0, missRow = 0, combo = 0, idle = 0, lastHelp = 0;
 let speed = 0, mode = 'play', shake = 0, started = false;
-let doneNext = null, nudges = 0, bumps = 0;
+let doneNext = null, nudges = 0, bumps = 0, doneTimer = 0;
 
+// a boss's armour is a row of single letters, so only the next one is read out
+const seqVoice = (sn) => itemVoice(sn.boss && sn.stage === 0 ? sn.next() : sn.seq);
 const itemVoice = (item) => (item == null ? 'm_1' : item === ' ' ? 'fg_8' : item.length === 1 ? `l_${item}` : `w_${item.replace(/ /g, '_')}`);
 const totalStars = () => Object.values(settings.progress).reduce((a, b) => a + b, 0);
 
@@ -65,6 +67,7 @@ function firstOpenStop() {
 
 function startStop(w, s) {
   cur = { w, s };
+  clearTimeout(doneTimer);
   hud.hideDone();
   snake?.group && scene.remove(snake.group);
   snake = null;
@@ -95,7 +98,7 @@ function startStop(w, s) {
 
 function spawnU(dist) {
   let u = game.u + dist / curve.length;
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 50; i++) {
     const f = curve.frame(u);
     const nearTunnel = stage.tunnelAts?.some((a) => Math.abs(((u - a + 1.5) % 1) - 0.5) < 3.5 / curve.length);
     if (f.p.y < 0.05 && !nearTunnel) break;
@@ -110,8 +113,8 @@ function spawn() {
     snake = new Boss(game, b, spawnU(6.5), onBossStage);
     hud.boss(b.name, 'Knock off its blocks');
     const id = WORLDS[cur.w].id;
-    loadVoice([...poolIds(`bi_${id}`), ...poolIds('bh'), ...poolIds('bg')]);
-    say(`boss_${id}`).then(() => mode === 'play' && say(any(`bi_${id}`))).then(() => mode === 'play' && say('armour'));
+    loadVoice([`boss_${id}`, ...poolIds(`bi_${id}`), ...poolIds('bh'), ...poolIds('bg')]);
+    if (started) say(`boss_${id}`).then(() => mode === 'play' && say(any(`bi_${id}`))).then(() => mode === 'play' && say('armour'));
     sfx.thud();
   } else {
     const item = queue[qi];
@@ -190,7 +193,8 @@ function finishStop(st, boss) {
   const sub = boss
     ? (next.finale ? 'You beat every snake in the playroom!' : `Next stop: ${WORLDS[next.w].name}`)
     : next.s === 'boss' ? `Next: ${world.boss.name}, the big snake!` : `Next: ${world.stops[next.s].name}`;
-  setTimeout(() => {
+  doneTimer = setTimeout(() => {
+    if (mode !== 'done') return;
     hud.showDone({ title: boss ? `You beat ${world.boss.name}!` : 'All done!', stars: st, sub });
     [0, 1, 2].forEach((i) => i < st && setTimeout(() => sfx.star(i), 250 + i * 220));
     if (!boss) say('stopdone');
@@ -209,7 +213,7 @@ function fire(k) {
   const seqId = target.seqId;
   target.pending++;
   const land = () => {
-    if (target.gone || target.seqId !== seqId) return;
+    if (target !== snake || target.gone || target.seqId !== seqId) return;
     target.pending = Math.max(0, target.pending - 1);
     const at = target.targetPoint();
     target.hit();
@@ -255,13 +259,14 @@ function updateShots(dt) {
 }
 
 function handleKey(k) {
+  // iOS suspends audio after an app switch; every key press wakes it again
+  unlock();
   if (!started) {
     started = true;
-    unlock();
     music(settings.music);
     loadVoice(['hello', 'm_0', 'm_1', 'combo', 'stopdone', ...Array.from({ length: 9 }, (_, i) => `fg_${i}`), ...['p', 'm', 'fgb', 'go', 'row', 'sn', 'sh', 'sm', 'sg', 'sy'].flatMap(poolIds), 'bosswords', 'armour', 'dash', 'bosswin']);
     if (!settings.progress['rug-0']) say('hello').then(() => snake && !snake.gone && say(itemVoice(snake.next())));
-    else if (snake) say(itemVoice(snake.seq));
+    else if (snake) say(seqVoice(snake));
     if (!snake || k !== snake.next()) return;
   }
   if (mode === 'done') { if (k === ' ') goOn(); return; }
@@ -299,10 +304,12 @@ function handleKey(k) {
 }
 
 addEventListener('keydown', (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
   const panelOpen = !document.querySelector('.panel.map').hidden || !document.querySelector('.panel.grown').hidden;
-  if (e.key === 'Escape') { document.querySelectorAll('.panel').forEach((p) => (p.hidden = true)); return; }
+  if (e.key === 'Escape') { document.querySelectorAll('.panel').forEach((p) => (p.hidden = true)); document.activeElement?.blur(); return; }
   if (panelOpen) return;
+  // a focused chip would reopen its panel on Enter
+  if (e.key === 'Enter') e.preventDefault();
   if (e.key === 'Enter' && mode === 'done') { e.preventDefault(); goOn(); return; }
   if (e.key.length !== 1) return;
   e.preventDefault();
@@ -312,7 +319,17 @@ document.querySelector('.card.done').addEventListener('click', goOn);
 document.querySelector('[data-open="map"]').addEventListener('click', () => openMap((w, s) => startStop(w, s)));
 document.querySelector('[data-open="grown"]').addEventListener('click', () => openGrown((k) => {
   if (k === 'music') { unlock(); music(settings.music); }
-  if (k === 'capitals') { hud.relabel(); if (snake && cur.s !== 'boss' && !snake.gone) { const t = snake.typed; snake.setSequence(snake.seq); snake.typed = 0; hud.setNext(snake.next()); void t; } }
+  if (k === 'capitals') {
+    hud.relabel();
+    // redraw the blocks in the new case, keeping the ones already knocked off gone
+    if (snake && !snake.gone && !snake.pending && !(snake.boss && snake.stage === 0)) {
+      const t = snake.typed;
+      snake.setSequence(snake.seq);
+      snake.blocks.slice(0, t).forEach((b) => (b.visible = false));
+      snake.typed = t;
+      hud.setNext(snake.next());
+    }
+  }
   if (k === 'hands') document.body.classList.toggle('guide-on', !!settings.hands);
   if (k === 'reset') startStop(0, 0);
 }));
@@ -334,7 +351,9 @@ const clock = new THREE.Clock();
 function loop() {
   const realDt = Math.min(clock.getDelta(), 0.05);
   // a tiny hit-stop: the world holds still for a moment when a block is knocked off
-  const dt = freeze > 0 ? 0 : realDt;
+  // the world holds still while a grown-up panel or the map is open
+  const paused = !document.querySelector('.panel.map').hidden || !document.querySelector('.panel.grown').hidden;
+  const dt = freeze > 0 || paused ? 0 : realDt;
   freeze = Math.max(0, freeze - realDt);
   updateShots(realDt);
   recoil = Math.max(0, recoil - realDt * 7);
@@ -344,14 +363,16 @@ function loop() {
   // the engine lamp glows brighter as the streak grows
   lamp.material.emissiveIntensity = 0.8 + Math.min(combo, 12) * 0.3;
   const t = clock.elapsedTime;
-  if (mode === 'play' && (!snake || snake.gone) && performance.now() > spawnAt) spawn();
+  if (mode === 'play' && !paused && (!snake || snake.gone) && performance.now() > spawnAt) spawn();
 
-  const ahead = snake && !snake.gone ? (snake.u - game.u) * curve.length : Infinity;
+  const ahead = snake && !snake.gone ? curve.ahead(snake.u, game.u) : Infinity;
   const base = settings.speed === 'gentle' ? 3.2 : 4;
   // the train keeps rolling slowly and the snake slithers along beside it, except near a tunnel or the bridge
   let want = mode === 'done' ? base * 0.6 : base;
   if (snake && !snake.gone && mode === 'play') {
-    if (cur.s === 'boss') want = 0;
+    // a boss is met at a stop, but one spawned past the bridge is driven up to first
+    if (cur.s === 'boss') want = snake.stage === 2 || ahead < 6.5 ? 0 : ahead > 14 ? base * 2.5 : base;
+    else if (ahead > 14) want = base * 2.5;
     else if (ahead < 7.5) {
       const blocked = (u) => curve.frame(u).p.y > 0.05 || stage.tunnelAts?.some((a) => Math.abs(((u - a + 1.5) % 1) - 0.5) < 3.5 / curve.length);
       want = blocked(snake.u + 1 / curve.length) ? 0 : base * 0.4;
@@ -380,10 +401,10 @@ function loop() {
     if (idle > 7 && mode === 'play') {
       idle = 0;
       hud.help(true);
-      const k = snake.next();
+      const me = snake, k = me.next();
       // every other nudge the snake itself pipes up first
       if (k != null && started) (cur.s !== 'boss' && (nudges++ % 2) ? say(any('sy')) : Promise.resolve())
-        .then(() => say(itemVoice(snake.seq.length === 1 ? k : snake.seq))).then(() => say(nudges % 2 ? `fgb_${FINGER[k]}` : `fg_${FINGER[k]}`));
+        .then(() => snake === me && say(seqVoice(me))).then(() => snake === me && say(nudges % 2 ? `fgb_${FINGER[k]}` : `fg_${FINGER[k]}`));
     }
   }
   stage.sun.position.copy(f.p).add(SUN);
@@ -403,8 +424,7 @@ document.fonts.load('64px ABeeZee').finally(() => {
   // dev only: ?og poses the share image (npm run og)
   if (import.meta.env.DEV && s.has('og')) {
     document.body.classList.add('og');
-    document.body.insertAdjacentHTML('beforeend', '<div class="og-card"><h1>Block Snakes</h1><p>A typing game for kids. Made for poidh bounty #1573.</p></div>');
-    const near = setInterval(() => { if (snake) { game.u = (snake.u - 4 / curve.length + 1) % 1; clearInterval(near); } }, 100);
+    const near = setInterval(() => { if (snake) { game.u = (snake.u - 6 / curve.length + 1) % 1; clearInterval(near); } }, 100);
   }
   // dev only: ?autoplay types every next key, for headless play tests
   if (import.meta.env.DEV && s.has('autoplay')) setInterval(() => handleKey(mode === 'done' ? ' ' : snake && !snake.gone ? snake.next() ?? 'x' : 'x'), +(s.get('autoplay') || 250));

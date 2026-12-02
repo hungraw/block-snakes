@@ -149,6 +149,8 @@ export function makeCurve() {
   const curve = new THREE.CatmullRomCurve3(pts, true, 'centripetal');
   curve.arcLengthDivisions = 3000;
   curve.length = curve.getLength();
+  // track distance from b forward to a, across the loop's seam
+  curve.ahead = (a, b) => ((((a - b) % 1) + 1) % 1) * curve.length;
   curve.frame = (u) => {
     u = ((u % 1) + 1) % 1;
     const p = curve.getPointAt(u);
@@ -457,7 +459,7 @@ export function dressWorld(stage, worldId) {
   // each world has its own time of day
   const light = { rug: ['#fff6e6', 3.4, '#fff1d8'], blocks: ['#f4fbff', 3.6, '#ffffff'], books: ['#ffe2c0', 2.9, '#ffd29a'], toybox: ['#e6e4ff', 3.0, '#ffe7c4'] }[worldId];
   stage.hemi.color.set(light[0]); stage.sun.intensity = light[1]; stage.sun.color.set(light[2]);
-  const T = { rug: [0.2, 0.55, 0.85], blocks: [0.15, 0.4, 0.62, 0.88], books: [0.12, 0.35, 0.6, 0.82], toybox: [0.2, 0.5, 0.8] }[worldId];
+  const T = { rug: [0.2, 0.45, 0.85], blocks: [0.12, 0.35, 0.85, 0.95], books: [0.12, 0.35, 0.82, 0.94], toybox: [0.2, 0.5, 0.8] }[worldId];
   stage.tunnelAts = T;
   if (worldId === 'rug') { crayons(34); balls(8); towers(30, 4); tunnels('books', T); }
   if (worldId === 'blocks') { towers(110, 8); balls(3); tunnels('blocks', T); }

@@ -135,7 +135,4 @@ body.nudge .keys { animation: oops 0.3s ease-out; }
 
 /* share image pose (dev only) */
 body.og .top, body.og .hud, body.og .boss-bar { display: none !important; }
-.og-card { position: fixed; right: 40px; bottom: 36px; padding: 20px 28px 18px; border-radius: 26px; background: var(--cream); box-shadow: var(--shadow); }
-.og-card h1 { margin: 0; font-size: 60px; font-weight: 400; line-height: 1; }
-.og-card p { margin: 8px 0 0; font-size: 22px; color: #6b4a2a; }
 .flyhead { position: fixed; left: 0; top: 0; z-index: 5; pointer-events: none; }

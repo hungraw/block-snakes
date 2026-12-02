@@ -59,7 +59,8 @@ export function say(id, { after = 0, opt = false } = {}) {
 function play(id, after, t) {
   const buf = buffers.get(id);
   // a clip still loading plays when it arrives, unless another line was asked for meanwhile
-  if (!buf) return fetchVoice(id).then(() => t === ticket && buffers.get(id) ? play(id, after, t) : new Promise(() => {}));
+  // a missing clip is skipped so the lines after it still play
+  if (!buf) return fetchVoice(id).then(() => t !== ticket ? new Promise(() => {}) : buffers.get(id) ? play(id, after, t) : undefined);
   buses();
   const old = speaking;
   speaking = null;
@@ -98,7 +99,7 @@ function caption(id, after = 0) {
 }
 
 export function tone(f0, f1, dur, type = 'sine', vol = 0.12, delay = 0, dest) {
-  if (!settings.sound) return;
+  if (!settings.sound && dest !== musicGain) return;
   buses();
   const c = ctx(), t = c.currentTime + delay;
   const o = c.createOscillator(), g = c.createGain();

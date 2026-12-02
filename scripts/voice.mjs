@@ -57,7 +57,9 @@ for (const w of WORLDS) {
 spool('bh', ['Hey! My armour!', 'Ouch!', 'Grrr!'], BOSS);
 spool('bg', ['Noooo! You beat me!', 'Hiss! Next time!'], BOSS);
 
-const todo = Object.entries(lines).filter(([id]) => !existsSync(new URL(`${id}.mp3`, OUT)));
+// make clips that are missing or whose text changed; bump VOICE_V in src/audio.js after
+const old = existsSync(new URL('lines.json', OUT)) ? JSON.parse(readFileSync(new URL('lines.json', OUT), 'utf8')) : {};
+const todo = Object.entries(lines).filter(([id, t]) => !existsSync(new URL(`${id}.mp3`, OUT)) || old[id] !== t);
 const chars = todo.reduce((a, [, t]) => a + t.length, 0);
 console.log(`${Object.keys(lines).length} lines, ${todo.length} to make, ${chars} characters`);
 if (process.argv.includes('--dry')) process.exit(0);

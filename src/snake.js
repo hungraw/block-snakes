@@ -349,7 +349,7 @@ export class Boss extends Snake {
       this.wordIdx++;
       if (this.wordIdx < this.boss.words.length) { this.setSequence(this.boss.words[this.wordIdx]); this.onStage?.('word'); return; }
       this.stage = 2;
-      this.dashDist = (this.baseU - this.game.u) * this.game.curve.length + 1;
+      this.dashDist = this.game.curve.ahead(this.baseU, this.game.u) + 1;
       this.dashLeft = [...this.boss.dash];
       this.setSequence(this.dashLeft.shift());
       this.onStage?.('dash');
