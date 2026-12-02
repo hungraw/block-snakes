@@ -73,13 +73,13 @@ body.help .ghost, body.guide-on .ghost { opacity: 1; }
 /* cards and panels */
 .card, .panel { position: fixed; left: 50%; top: 50%; translate: -50% -50%; background: var(--cream); border-radius: 26px; box-shadow: 0 24px 60px rgb(58 36 16 / 0.35); }
 .card { padding: 34px 48px 30px; text-align: center; min-width: min(420px, 90vw); }
-.card h2 { margin: 0 0 12px; font-size: 44px; font-weight: 400; }
+.card h2 { margin: 0 0 20px; font-size: 44px; font-weight: 400; }
 .done-stars { display: flex; justify-content: center; gap: 12px; }
 .done-stars svg { width: 64px; height: 64px; fill: #e9d9b8; transition: fill 0.2s; }
 .done-stars svg.lit { fill: var(--yellow); animation: pop 0.5s cubic-bezier(.2,1.8,.4,1); }
 @keyframes pop { 0% { transform: scale(0.3); } }
 .done-sub { margin: 14px 0 20px; font-size: 19px; color: #6b4a2a; }
-.go { display: inline-flex; align-items: center; gap: 12px; font-size: 20px; }
+.go { display: inline-flex; align-items: center; gap: 28px; font-size: 20px; }
 .spacebar { display: inline-grid; place-items: center; width: 150px; height: 44px; border-radius: 10px; background: var(--fg8); box-shadow: inset 0 -4px 0 rgb(0 0 0 / 0.14); animation: beckon 1s ease-in-out infinite; }
 
 .panel { width: min(760px, 94vw); max-height: 86vh; overflow: auto; padding: 22px 26px 26px; }

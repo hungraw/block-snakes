@@ -258,16 +258,21 @@ function updateShots(dt) {
   }
 }
 
+function start() {
+  started = true;
+  document.querySelector('.card.start').hidden = true;
+  music(settings.music);
+  loadVoice(['hello', 'm_0', 'm_1', 'combo', 'stopdone', ...Array.from({ length: 9 }, (_, i) => `fg_${i}`), ...['p', 'm', 'fgb', 'go', 'row', 'sn', 'sh', 'sm', 'sg', 'sy'].flatMap(poolIds), 'bosswords', 'armour', 'dash', 'bosswin']);
+  // the first snake waits until hello has been said
+  if (!settings.progress['rug-0']) { spawnAt = Infinity; say('hello').then(() => (spawnAt = 0)); }
+}
+
 function handleKey(k) {
   // iOS suspends audio after an app switch; every key press wakes it again
   unlock();
   if (!started) {
-    started = true;
-    music(settings.music);
-    loadVoice(['hello', 'm_0', 'm_1', 'combo', 'stopdone', ...Array.from({ length: 9 }, (_, i) => `fg_${i}`), ...['p', 'm', 'fgb', 'go', 'row', 'sn', 'sh', 'sm', 'sg', 'sy'].flatMap(poolIds), 'bosswords', 'armour', 'dash', 'bosswin']);
-    if (!settings.progress['rug-0']) say('hello').then(() => snake && !snake.gone && say(itemVoice(snake.next())));
-    else if (snake) say(seqVoice(snake));
-    if (!snake || k !== snake.next()) return;
+    if (k === ' ') start();
+    return;
   }
   if (mode === 'done') { if (k === ' ') goOn(); return; }
   if (!snake || snake.gone || snake.done) { hud.press(k, true); return; }
@@ -310,12 +315,14 @@ addEventListener('keydown', (e) => {
   if (panelOpen) return;
   // a focused chip would reopen its panel on Enter
   if (e.key === 'Enter') e.preventDefault();
+  if (e.key === 'Enter' && !started) { unlock(); start(); return; }
   if (e.key === 'Enter' && mode === 'done') { e.preventDefault(); goOn(); return; }
   if (e.key.length !== 1) return;
   e.preventDefault();
   handleKey(e.key.toLowerCase());
 });
 document.querySelector('.card.done').addEventListener('click', goOn);
+document.querySelector('.card.start').addEventListener('click', () => { unlock(); start(); });
 document.querySelector('[data-open="map"]').addEventListener('click', () => openMap((w, s) => startStop(w, s)));
 document.querySelector('[data-open="grown"]').addEventListener('click', () => openGrown((k) => {
   if (k === 'music') { unlock(); music(settings.music); }
@@ -352,7 +359,7 @@ function loop() {
   const realDt = Math.min(clock.getDelta(), 0.05);
   // a tiny hit-stop: the world holds still for a moment when a block is knocked off
   // the world holds still while a grown-up panel or the map is open
-  const paused = !document.querySelector('.panel.map').hidden || !document.querySelector('.panel.grown').hidden;
+  const paused = !started || !document.querySelector('.panel.map').hidden || !document.querySelector('.panel.grown').hidden;
   const dt = freeze > 0 || paused ? 0 : realDt;
   freeze = Math.max(0, freeze - realDt);
   updateShots(realDt);
@@ -419,8 +426,8 @@ if (import.meta.env.DEV) window.__g = { get snake() { return snake; }, get mode(
 
 document.fonts.load('64px ABeeZee').finally(() => {
   const s = new URLSearchParams(location.search);
-  const start = s.has('w') ? { w: +s.get('w'), s: s.get('s') === 'boss' ? 'boss' : +(s.get('s') || 0) } : firstOpenStop();
-  if (!unlocked(start.w, start.s === 'boss' ? WORLDS[start.w].stops.length : start.s) && !s.has('w')) { start.w = 0; start.s = 0; }
+  const first = s.has('w') ? { w: +s.get('w'), s: s.get('s') === 'boss' ? 'boss' : +(s.get('s') || 0) } : firstOpenStop();
+  if (!unlocked(first.w, first.s === 'boss' ? WORLDS[first.w].stops.length : first.s) && !s.has('w')) { first.w = 0; first.s = 0; }
   // dev only: ?og poses the share image (npm run og)
   if (import.meta.env.DEV && s.has('og')) {
     document.body.classList.add('og');
@@ -428,6 +435,7 @@ document.fonts.load('64px ABeeZee').finally(() => {
   }
   // dev only: ?autoplay types every next key, for headless play tests
   if (import.meta.env.DEV && s.has('autoplay')) setInterval(() => handleKey(mode === 'done' ? ' ' : snake && !snake.gone ? snake.next() ?? 'x' : 'x'), +(s.get('autoplay') || 250));
-  startStop(start.w, start.s);
+  startStop(first.w, first.s);
+  if (import.meta.env.DEV && (s.has('og') || s.has('autoplay'))) start();
   requestAnimationFrame(loop);
 });
