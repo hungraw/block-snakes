@@ -35,10 +35,19 @@ const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.016, 8, 28), gold);
 ring.position.z = -0.08;
 cannon.add(barrel, muzzle, ring);
 // bottom right of the view, clear of the keyboard; it turns to aim at the block to hit
-const CANNON_AT = new THREE.Vector3(0.95, -0.66, -1.6);
+const CANNON_AT = new THREE.Vector3(0.92, -0.42, -1.6);
 cannon.position.copy(CANNON_AT);
-cannon.scale.setScalar(0.7);
-camera.add(boiler, chimney, dome, lamp, cannon, ...bands);
+cannon.scale.setScalar(0.85);
+// a wooden carriage with two wheels under it, so the whole cannon reads at a glance
+const carriage = new THREE.Group();
+carriage.add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.08, 0.3), woodMat));
+for (const x of [-0.12, 0.12]) {
+  const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.03, 20), gold);
+  wheel.rotation.z = Math.PI / 2; wheel.position.set(x, -0.03, 0.02);
+  carriage.add(wheel);
+}
+carriage.position.set(CANNON_AT.x, CANNON_AT.y - 0.1, CANNON_AT.z);
+camera.add(boiler, chimney, dome, lamp, cannon, carriage, ...bands);
 let recoil = 0, freeze = 0;
 const shots = [], flashes = [];
 const puffGeo = new THREE.SphereGeometry(0.06, 10, 8);
@@ -221,7 +230,8 @@ function fire(k) {
     const at = target.targetPoint();
     target.hit();
     flash(at);
-    freeze = reduced ? 0 : 0.06; shake = Math.max(shake, 0.12);
+    // the hit-stop and shake only land on the last block, so fast typing stays smooth
+    if (target.done && !reduced) { freeze = 0.06; shake = Math.max(shake, 0.12); }
     if (!target.gone && Math.random() < 0.12) say(any(cur.s === 'boss' ? 'bh' : 'sh'), { opt: true });
     if (!target.gone && target === snake) hud.setNext(snake.next());
   };
@@ -275,7 +285,7 @@ function start() {
   music(settings.music);
   loadVoice(['hello', 'm_0', 'm_1', 'combo', 'stopdone', ...Array.from({ length: 9 }, (_, i) => `fg_${i}`), ...['p', 'm', 'fgb', 'go', 'row', 'sn', 'sh', 'sm', 'sg', 'sy'].flatMap(poolIds), 'bosswords', 'armour', 'dash', 'bosswin']);
   // the first snake waits until hello has been said
-  if (!settings.progress['rug-0']) { spawnAt = Infinity; say('hello').then(() => (spawnAt = 0)); }
+  if (!settings.progress['rug-0'] && !document.body.classList.contains('og')) { spawnAt = Infinity; say('hello').then(() => (spawnAt = 0)); }
 }
 
 function handleKey(k) {

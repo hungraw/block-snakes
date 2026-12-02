@@ -159,7 +159,9 @@ export class Snake {
   update(dt, t, camPos) {
     this.age += dt;
     this.idle += dt;
-    this.flinch = Math.max(0, this.flinch - dt * 4);
+    // the flinch eases towards a decaying kick, so quick hits blend instead of snapping
+    this.kick = Math.max(0, (this.kick || 0) - dt * 3);
+    this.flinch += (this.kick - this.flinch) * Math.min(1, dt * 16);
     this.hiss = Math.max(0, this.hiss - dt * 2.2);
     const e = 1 - Math.pow(1 - Math.min(1, this.age / 0.55), 3);
     const pop = this.age < 0.55 ? 1 + Math.sin(e * Math.PI) * 0.15 : 1;
@@ -228,7 +230,7 @@ export class Snake {
     const b = this.blocks[this.typed];
     this.typed++;
     this.idle = 0;
-    this.flinch = 1;
+    this.kick = 1;
     if (b && b.parent) g.particles.debris(b, new THREE.Vector3(rand(-1.5, 1.5), 3.5, rand(0.5, 2)), this.blockSize / 2);
     const p = b ? b.getWorldPosition(new THREE.Vector3()) : this.head.getWorldPosition(new THREE.Vector3());
     g.particles.burst(p, { count: 10, geo: chipGeo, mats: [woodMat, ...paintMats], speed: 2.2, up: 1.6, life: 0.7 });
