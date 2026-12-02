@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dressRoom } from './decor.js';
 import { makeStage, dressWorld, Particles, UP, PAINT, woodMat } from './scene.js';
 import { Snake, Boss, makeBlock, glowMat } from './snake.js';
 import { WORLDS, FINGER } from './levels.js';
@@ -49,7 +50,7 @@ const hud = makeHud({ onKeyTap: (k) => handleKey(k) });
 let cur = { w: 0, s: 0 };
 let queue = [], qi = 0, snake = null, spawnAt = 0, worldShown = -1;
 let wrongs = 0, missRow = 0, combo = 0, idle = 0, lastHelp = 0;
-let speed = 0, mode = 'play', shake = 0, started = false;
+let speed = 0, mode = 'play', shake = 0, started = false, held = false;
 let doneNext = null, nudges = 0, bumps = 0, doneTimer = 0;
 
 // a boss's armour is a row of single letters, so only the next one is read out
@@ -73,6 +74,7 @@ function startStop(w, s) {
   snake = null;
   if (worldShown !== w) {
     dressWorld(stage, WORLDS[w].id);
+    dressRoom(stage, WORLDS[w].id);
     worldShown = w;
     if (started) say(`world_${WORLDS[w].id}`);
   } else if (started) say(any('go'));
@@ -258,9 +260,17 @@ function updateShots(dt) {
   }
 }
 
+const startCard = document.querySelector('.card.start');
+function hold() {
+  held = true;
+  startCard.querySelector('h2').textContent = 'Paused';
+  startCard.hidden = false;
+}
+
 function start() {
+  startCard.hidden = true;
+  if (held) { held = false; return; }
   started = true;
-  document.querySelector('.card.start').hidden = true;
   music(settings.music);
   loadVoice(['hello', 'm_0', 'm_1', 'combo', 'stopdone', ...Array.from({ length: 9 }, (_, i) => `fg_${i}`), ...['p', 'm', 'fgb', 'go', 'row', 'sn', 'sh', 'sm', 'sg', 'sy'].flatMap(poolIds), 'bosswords', 'armour', 'dash', 'bosswin']);
   // the first snake waits until hello has been said
@@ -270,7 +280,7 @@ function start() {
 function handleKey(k) {
   // iOS suspends audio after an app switch; every key press wakes it again
   unlock();
-  if (!started) {
+  if (!started || held) {
     if (k === ' ') start();
     return;
   }
@@ -311,11 +321,14 @@ function handleKey(k) {
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
   const panelOpen = !document.querySelector('.panel.map').hidden || !document.querySelector('.panel.grown').hidden;
-  if (e.key === 'Escape') { document.querySelectorAll('.panel').forEach((p) => (p.hidden = true)); document.activeElement?.blur(); return; }
+  if (e.key === 'Escape') {
+    if (!panelOpen && started && !held) hold();
+    document.querySelectorAll('.panel').forEach((p) => (p.hidden = true)); document.activeElement?.blur(); return;
+  }
   if (panelOpen) return;
   // a focused chip would reopen its panel on Enter
   if (e.key === 'Enter') e.preventDefault();
-  if (e.key === 'Enter' && !started) { unlock(); start(); return; }
+  if (e.key === 'Enter' && (!started || held)) { unlock(); start(); return; }
   if (e.key === 'Enter' && mode === 'done') { e.preventDefault(); goOn(); return; }
   if (e.key.length !== 1) return;
   e.preventDefault();
@@ -359,7 +372,7 @@ function loop() {
   const realDt = Math.min(clock.getDelta(), 0.05);
   // a tiny hit-stop: the world holds still for a moment when a block is knocked off
   // the world holds still while a grown-up panel or the map is open
-  const paused = !started || !document.querySelector('.panel.map').hidden || !document.querySelector('.panel.grown').hidden;
+  const paused = !started || held || !document.querySelector('.panel.map').hidden || !document.querySelector('.panel.grown').hidden;
   const dt = freeze > 0 || paused ? 0 : realDt;
   freeze = Math.max(0, freeze - realDt);
   updateShots(realDt);
@@ -370,7 +383,9 @@ function loop() {
   // the engine lamp glows brighter as the streak grows
   lamp.material.emissiveIntensity = 0.8 + Math.min(combo, 12) * 0.3;
   const t = clock.elapsedTime;
-  if (mode === 'play' && !paused && (!snake || snake.gone) && performance.now() > spawnAt) spawn();
+  // a snake waits until the train is through any tunnel just ahead, so it is never shot through a wall
+  const tunnelAhead = stage.tunnelAts?.some((a) => { const d = curve.ahead(a, game.u); return d < 15.5 || d > curve.length - 3.5; });
+  if (mode === 'play' && !paused && !tunnelAhead && (!snake || snake.gone) && performance.now() > spawnAt) spawn();
 
   const ahead = snake && !snake.gone ? curve.ahead(snake.u, game.u) : Infinity;
   const base = settings.speed === 'gentle' ? 3.2 : 4;
@@ -418,11 +433,12 @@ function loop() {
   stage.sun.target.position.copy(f.p);
   chimney.position.y = -0.42 + Math.abs(Math.sin(t * 9)) * 0.01 * (speed > 0.3 ? 1 : 0);
   game.particles.update(dt);
+  stage.tick(reduced ? 0 : dt);
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }
 
-if (import.meta.env.DEV) window.__g = { get snake() { return snake; }, get mode() { return mode; }, get qi() { return qi; }, get spawnAt() { return spawnAt; }, game, renderer, camera };
+if (import.meta.env.DEV) window.__g = { get snake() { return snake; }, get mode() { return mode; }, get qi() { return qi; }, get spawnAt() { return spawnAt; }, game, renderer, camera, stage, curve };
 
 document.fonts.load('64px ABeeZee').finally(() => {
   const s = new URLSearchParams(location.search);

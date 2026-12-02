@@ -81,10 +81,10 @@ function drawPicture(x, n, color, size) {
   x.closePath(); x.fill();
 }
 
-const LETTERS = 'abcdefghijklmnopqrstuvwxyz', COLS = 13, ROWS = 8, CELL = 128;
+export const LETTERS = 'abcdefghijklmnopqrstuvwxyz', COLS = 13, ROWS = 8, CELL = 128;
 let atlasMat = null;
 const atlasGeos = new Map();
-function atlasBlock(ch, color) {
+export function atlasBlock(ch, color) {
   atlasMat ||= new THREE.MeshStandardMaterial({ roughness: 0.55, map: canvasTex(COLS * CELL, ROWS * CELL, (x) => {
     for (let i = 0; i < 104; i++) {
       x.save(); x.translate((i % COLS) * CELL, Math.floor(i / COLS) * CELL);
@@ -103,7 +103,7 @@ function atlasBlock(ch, color) {
 }
 
 // Merges static scenery into one mesh per look, so hundreds of draw calls become a few dozen.
-function bake(group) {
+export function bake(group) {
   group.updateMatrixWorld(true);
   const buckets = new Map();
   group.traverse((o) => {
@@ -251,13 +251,7 @@ export function makeStage(canvas) {
   floor.receiveShadow = true;
   scene.add(floor);
 
-  const paper = canvasTex(512, 512, (x, w, h) => {
-    for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#b8d5ea' : '#a9cbe2'; x.fillRect((i * w) / 8, 0, w / 8, h); }
-    for (let i = 0; i < 40; i++) { x.fillStyle = '#f7f3ea'; x.beginPath(); x.arc(rand(0, w), rand(0, h - 60), 3, 0, 7); x.fill(); }
-    x.fillStyle = '#f7f3ea'; x.fillRect(0, h - 40, w, 40);
-  });
-  paper.wrapS = THREE.RepeatWrapping; paper.repeat.set(24, 1);
-  const wall = new THREE.Mesh(new THREE.CylinderGeometry(78, 78, 26, 96, 1, true), new THREE.MeshStandardMaterial({ map: paper, side: THREE.BackSide, roughness: 0.9 }));
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(78, 78, 26, 96, 1, true), new THREE.MeshStandardMaterial({ side: THREE.BackSide, roughness: 0.9 }));
   wall.position.y = 13;
   // a ceiling and a skirting board, so it reads as a room and not a silo
   const ceiling = new THREE.Mesh(new THREE.CircleGeometry(78, 96), new THREE.MeshBasicMaterial({ color: '#efe3cc' }));
@@ -265,22 +259,6 @@ export function makeStage(canvas) {
   const skirting = new THREE.Mesh(new THREE.CylinderGeometry(77.7, 77.7, 1.6, 96, 1, true), new THREE.MeshStandardMaterial({ color: '#f7f3ea', side: THREE.BackSide, roughness: 0.6 }));
   skirting.position.y = 0.8;
   scene.add(wall, ceiling, skirting);
-  const sky = canvasTex(256, 256, (x, w, h) => {
-    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#5fb0ea'); g.addColorStop(1, '#d9f0ff');
-    x.fillStyle = g; x.fillRect(0, 0, w, h);
-    x.fillStyle = 'rgba(255,255,255,0.9)';
-    [[70, 90], [170, 60], [200, 150]].forEach(([cx, cy]) => { for (let i = 0; i < 4; i++) { x.beginPath(); x.arc(cx + i * 14 - 20, cy + Math.sin(i) * 6, 18, 0, 7); x.fill(); } });
-    x.fillStyle = '#f7f3ea'; x.fillRect(0, h / 2 - 5, w, 10); x.fillRect(w / 2 - 5, 0, 10, h);
-  });
-  for (const a of [0.4, 2.5, 4.4]) {
-    const win = new THREE.Mesh(new THREE.PlaneGeometry(14, 11), new THREE.MeshBasicMaterial({ map: sky, fog: false }));
-    win.position.set(Math.cos(a) * 77.5, 12, Math.sin(a) * 77.5);
-    win.lookAt(0, 12, 0);
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(15, 12, 0.4), new THREE.MeshStandardMaterial({ color: '#f7f3ea' }));
-    frame.position.copy(win.position).multiplyScalar(1.004); frame.lookAt(0, 12, 0);
-    scene.add(frame, win);
-  }
-
   const grooveMat = new THREE.MeshStandardMaterial({ color: '#8d6236', roughness: 0.8 });
   scene.add(ribbon(curve, 0.5, 0.14, woodMat));
   scene.add(ribbon(curve, 0.05, 0.142, grooveMat, -0.22));
@@ -301,7 +279,7 @@ export function makeStage(canvas) {
   const dressing = new THREE.Group();
   scene.add(dressing);
 
-  return { renderer, scene, camera, curve, sun, hemi, dressing };
+  return { renderer, scene, camera, curve, sun, hemi, dressing, wall };
 }
 
 
