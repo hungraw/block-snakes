@@ -208,7 +208,8 @@ export const woodMat = new THREE.MeshStandardMaterial({ map: wood, roughness: 0.
 
 export function makeStage(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  // phones get a little less sharpness for a much lighter first frame
+  renderer.setPixelRatio(Math.min(devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -225,7 +226,7 @@ export function makeStage(canvas) {
   scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff1d8', 3.4);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 80 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;
@@ -341,7 +342,7 @@ export function dressWorld(stage, worldId) {
     for (let i = 0; i < n; i++) {
       const r = rand(0.8, 1.6);
       const b = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 20), new THREE.MeshStandardMaterial({ map: ballTex, roughness: 0.3 }));
-      b.position.copy(besideRail(curve, 3, 14)); b.position.y = r; b.rotation.set(rand(0, 1), rand(0, 6), 0);
+      b.position.copy(besideRail(curve, 3 + r * 1.6, 14)); b.position.y = r; b.rotation.set(rand(0, 1), rand(0, 6), 0);
       add(b);
     }
   };

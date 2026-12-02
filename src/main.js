@@ -25,29 +25,30 @@ const dome = new THREE.Mesh(new THREE.SphereGeometry(0.075, 20, 12, 0, Math.PI *
 dome.position.set(0, -0.415, -0.98);
 const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), new THREE.MeshStandardMaterial({ color: '#fff3c4', emissive: '#ffd46b', emissiveIntensity: 1.2 }));
 lamp.position.set(0, -0.43, -1.42);
-// the block cannon: a little wooden barrel on top of the boiler that kicks back on every shot
+// the block cannon: a red barrel on a brass swivel, bolted to the engine by a wooden arm; it turns to aim and kicks back on every shot
 const cannon = new THREE.Group();
-const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.085, 0.36, 24), red);
+const barrel = new THREE.Mesh(new THREE.LatheGeometry([[0, -0.2], [0.1, -0.2], [0.108, -0.14], [0.088, -0.08], [0.078, 0.18], [0.094, 0.22], [0.094, 0.27], [0.06, 0.27], [0.055, 0.2], [0, 0.2]].map(([r, y]) => new THREE.Vector2(r, y)), 32), red);
 barrel.rotation.x = Math.PI / 2;
-const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.022, 10, 28), gold);
-muzzle.position.z = 0.18;
-const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.016, 8, 28), gold);
-ring.position.z = -0.08;
-cannon.add(barrel, muzzle, ring);
-// bottom right of the view, clear of the keyboard; it turns to aim at the block to hit
-const CANNON_AT = new THREE.Vector3(0.92, -0.42, -1.6);
+const knob = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), gold);
+knob.position.z = -0.23;
+const bore = new THREE.Mesh(new THREE.CircleGeometry(0.056, 24), new THREE.MeshBasicMaterial({ color: '#2a1608' }));
+bore.position.z = 0.205;
+const cannonBands = [-0.1, 0.06].map((z) => { const b = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.014, 8, 28), gold); b.position.z = z; return b; });
+const yoke = [-1, 1].map((sx) => { const y = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.12, 0.08), gold); y.position.set(sx * 0.105, -0.04, -0.06); return y; });
+cannon.add(barrel, knob, bore, ...cannonBands, ...yoke);
+// right of the keyboard and close to the rider, so it reads as part of the engine
+const CANNON_AT = new THREE.Vector3(0.68, -0.43, -1.45);
 cannon.position.copy(CANNON_AT);
-cannon.scale.setScalar(0.85);
-// a wooden carriage with two wheels under it, so the whole cannon reads at a glance
-const carriage = new THREE.Group();
-carriage.add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.08, 0.3), woodMat));
-for (const x of [-0.12, 0.12]) {
-  const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.03, 20), gold);
-  wheel.rotation.z = Math.PI / 2; wheel.position.set(x, -0.03, 0.02);
-  carriage.add(wheel);
-}
-carriage.position.set(CANNON_AT.x, CANNON_AT.y - 0.1, CANNON_AT.z);
-camera.add(boiler, chimney, dome, lamp, cannon, carriage, ...bands);
+cannon.scale.setScalar(0.8);
+const swivel = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.095, 0.07, 24), gold);
+swivel.position.set(CANNON_AT.x, CANNON_AT.y - 0.1, CANNON_AT.z - 0.05);
+swivel.scale.setScalar(0.8);
+// the arm runs back along the engine's side towards the rider and off the bottom of the view
+const armTo = swivel.position.clone().setY(swivel.position.y - 0.03).setZ(swivel.position.z - 0.08), armFrom = new THREE.Vector3(0.42, -0.62, -0.45);
+const arm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, armFrom.distanceTo(armTo)), woodMat);
+arm.position.copy(armFrom).add(armTo).multiplyScalar(0.5);
+arm.lookAt(armTo);
+camera.add(boiler, chimney, dome, lamp, cannon, swivel, arm, ...bands);
 let recoil = 0, freeze = 0;
 const shots = [], flashes = [];
 const puffGeo = new THREE.SphereGeometry(0.06, 10, 8);
@@ -239,7 +240,7 @@ function fire(k) {
   if (reduced) { setTimeout(land, 60); return; }
   const m = makeBlock(k, PAINT[shots.length % 4], 0.16);
   cannon.updateMatrixWorld();
-  const from = new THREE.Vector3(0, 0, 0.2).applyMatrix4(cannon.matrixWorld);
+  const from = new THREE.Vector3(0, 0, 0.28).applyMatrix4(cannon.matrixWorld);
   m.position.copy(from);
   scene.add(m);
   shots.push({ m, from, target, t: 0, land });
@@ -469,5 +470,6 @@ document.fonts.load('64px ABeeZee').finally(() => {
   if (import.meta.env.DEV && s.has('autoplay')) setInterval(() => handleKey(mode === 'done' ? ' ' : snake && !snake.gone ? snake.next() ?? 'x' : 'x'), +(s.get('autoplay') || 250));
   startStop(first.w, first.s);
   if (import.meta.env.DEV && (s.has('og') || s.has('autoplay'))) start();
-  requestAnimationFrame(loop);
+  // shaders compile in parallel off the main thread, so the first frame does not freeze the page
+  renderer.compileAsync(scene, camera).catch(() => {}).finally(() => requestAnimationFrame(loop));
 });
