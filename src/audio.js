@@ -1,5 +1,6 @@
 // Sound effects are synthesised; the voice is pre-recorded clips in /voice.
 import { settings } from './settings.js';
+import pools from './pools.json';
 
 let ac = null;
 const ctx = () => (ac ||= new AudioContext());
@@ -32,9 +33,22 @@ export function loadVoice(ids) {
   return Promise.all(ids.map(fetchVoice));
 }
 
+// A random clip from a pool such as 'p' (praise), never the same one twice in a row.
+const lastPick = {};
+export function any(pool) {
+  const n = pools[pool] || 0;
+  if (!n) return null;
+  let i;
+  do i = Math.floor(Math.random() * n); while (n > 1 && i === lastPick[pool]);
+  lastPick[pool] = i;
+  return `${pool}_${i}`;
+}
+export const poolIds = (pool) => Array.from({ length: pools[pool] || 0 }, (_, i) => `${pool}_${i}`);
+export const busy = () => !!speaking;
+
 // Plays one clip, cutting off the one before so lines never pile up.
 export function say(id, { after = 0 } = {}) {
-  if (!settings.voice) return Promise.resolve();
+  if (!settings.voice || !id) return Promise.resolve();
   const buf = buffers.get(id);
   // a clip asked for while still loading plays as soon as it arrives
   if (!buf) return fetchVoice(id).then(() => buffers.get(id) && say(id, { after }));
@@ -47,7 +61,7 @@ export function say(id, { after = 0 } = {}) {
   speaking = s;
   // duck the music under speech
   musicGain.gain.setTargetAtTime(settings.music ? 0.02 : 0, ctx().currentTime, 0.05);
-  return new Promise((res) => (s.onended = () => { musicGain.gain.setTargetAtTime(settings.music ? 0.06 : 0, ctx().currentTime, 0.3); res(); }));
+  return new Promise((res) => (s.onended = () => { if (speaking === s) speaking = null; musicGain.gain.setTargetAtTime(settings.music ? 0.06 : 0, ctx().currentTime, 0.3); res(); }));
 }
 
 export function tone(f0, f1, dur, type = 'sine', vol = 0.12, delay = 0, dest) {
@@ -90,8 +104,9 @@ export const clack = (delay = 0, pitch = 1) => {
 };
 
 export const sfx = {
-  shoot: () => { tone(700, 1100, 0.06, 'square', 0.025); noise(0.05, 1500, 1.5, 0.05); },
-  hit: () => { clack(0, 1); tone(330, 220, 0.1, 'triangle', 0.06); },
+  shoot: () => { tone(500, 900, 0.07, 'triangle', 0.06); noise(0.06, 1200, 1.2, 0.08); },
+  // each block in a word knocks a step higher, so a word plays a little tune
+  hit: (i = 0) => { const k = Math.pow(2, [0, 2, 4, 5, 7, 9, 11, 12][i % 8] / 12); clack(0, k); tone(330 * k, 260 * k, 0.12, 'triangle', 0.09); },
   wrong: () => { noise(0.5, 5200, 0.6, 0.06, 'highpass'); tone(160, 120, 0.18, 'sine', 0.05); },
   bead: (i = 0) => clack(0.04 + i * 0.05, 1.2 + Math.random() * 0.3),
   defeat: () => {

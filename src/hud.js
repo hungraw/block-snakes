@@ -4,23 +4,6 @@ import { settings, save } from './settings.js';
 const $ = (s) => document.querySelector(s);
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.8 6.1 6.7.7-5 4.5 1.4 6.6L12 17l-5.9 3.4 1.4-6.6-5-4.5 6.7-.7z"/></svg>';
 
-// Finger shapes for a left hand, palm down; the right hand is the mirror image.
-const FINGERS_L = [
-  { f: 0, x: 30, y: 44, h: 52 },
-  { f: 1, x: 60, y: 20, h: 74 },
-  { f: 2, x: 90, y: 8, h: 86 },
-  { f: 3, x: 120, y: 22, h: 72 },
-];
-function drawHand(svg, right) {
-  const map = right ? [7, 6, 5, 4] : [0, 1, 2, 3];
-  const g = right ? '<g transform="translate(200 0) scale(-1 1)">' : '<g>';
-  svg.innerHTML = `${g}
-    <rect class="palm" x="26" y="70" width="128" height="72" rx="32"/>
-    ${FINGERS_L.map((d, i) => `<rect class="finger f${map[i]}" data-f="${map[i]}" x="${d.x}" y="${d.y}" width="28" height="${d.h}" rx="14"/>`).join('')}
-    <rect class="finger f8" data-f="8" x="150" y="64" width="28" height="62" rx="14" transform="rotate(38 164 126)"/>
-  </g>`;
-}
-
 export function makeHud({ onKeyTap }) {
   const keysEl = $('.keys');
   const rows = ['qwertyuiop', 'asdfghjkl;', 'zxcvbnm,./'];
@@ -30,13 +13,31 @@ export function makeHud({ onKeyTap }) {
     const b = e.target.closest('.key');
     if (b) { e.preventDefault(); onKeyTap(b.dataset.k); }
   });
-  drawHand($('.hand.left'), false);
-  drawHand($('.hand.right'), true);
   const keyEl = (k) => keysEl.querySelector(`.key[data-k="${CSS.escape(k)}"]`);
+
+  // Finger guide: soft fingertip shapes resting on the home keys; the one to use moves onto its key and turns red.
+  const HOME = ['a', 's', 'd', 'f', 'j', 'k', 'l', ';', ' '];
+  const ghost = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  ghost.classList.add('ghost');
+  ghost.setAttribute('aria-hidden', 'true');
+  keysEl.append(ghost);
+  let guideK = null;
+  function drawGuide() {
+    const R = keysEl.getBoundingClientRect();
+    ghost.setAttribute('viewBox', `0 0 ${R.width} ${R.height}`);
+    const f = guideK == null ? -1 : FINGER[guideK];
+    ghost.innerHTML = HOME.map((h, i) => {
+      const r = keyEl(i === f ? guideK : h).getBoundingClientRect();
+      const w = Math.min(r.width, r.height) * 0.36, x = r.left - R.left + r.width / 2, y = r.top - R.top + r.height * 0.42;
+      const len = i === 8 ? w * 1.6 : w * 2.6;
+      return `<path class="tip${i === f ? ' go' : ''}" d="M${x - w} ${y + len} V${y} A${w} ${w} 0 0 1 ${x + w} ${y} V${y + len} Z"/>`;
+    }).join('');
+  }
+  addEventListener('resize', () => drawGuide());
 
   const relabel = () => keysEl.querySelectorAll('.key').forEach((b) => { if (b.dataset.k !== ' ') b.textContent = settings.capitals ? b.dataset.k.toUpperCase() : b.dataset.k; });
   relabel();
-  document.body.classList.toggle('hands-off', !settings.hands);
+  document.body.classList.toggle('guide-on', !!settings.hands);
 
   const hint = $('.hint');
   const hud = {
@@ -44,11 +45,10 @@ export function makeHud({ onKeyTap }) {
     relabel,
     setNext(k) {
       keysEl.querySelectorAll('.key.next').forEach((n) => n.classList.remove('next'));
-      document.querySelectorAll('.hand .finger.go').forEach((n) => n.classList.remove('go'));
-      if (k == null) { hint.style.visibility = 'hidden'; return; }
+      if (k == null) { hint.style.visibility = 'hidden'; guideK = null; drawGuide(); return; }
       keyEl(k)?.classList.add('next');
       const f = FINGER[k];
-      document.querySelectorAll(`.hand .finger[data-f="${f}"]`).forEach((n) => n.classList.add('go'));
+      guideK = k; drawGuide();
       const shown = k === ' ' ? 'space' : settings.capitals ? k.toUpperCase() : k;
       hint.innerHTML = k === ' ' ? 'Press <b>space</b> with your thumb' : `Press <b>${shown}</b> with your ${FINGER_NAME[f]}`;
       hint.style.visibility = 'visible';
@@ -58,9 +58,13 @@ export function makeHud({ onKeyTap }) {
       if (!el) return;
       el.classList.add('down');
       setTimeout(() => el.classList.remove('down'), 120);
-      if (!ok) { el.classList.remove('oops'); void el.offsetWidth; el.classList.add('oops'); }
+      if (!ok) {
+        el.classList.remove('oops'); void el.offsetWidth; el.classList.add('oops');
+        // the right key bounces to say "over here"
+        const n = keysEl.querySelector('.key.next');
+        if (n) { n.classList.remove('look'); void n.offsetWidth; n.classList.add('look'); }
+      }
     },
-    keyRect: (k) => keyEl(k)?.getBoundingClientRect(),
     help(on) { document.body.classList.toggle('help', on); },
     beads(total, done, colors) {
       const el = $('.beads');
@@ -127,7 +131,7 @@ export function openGrown(onChange) {
     ['music', 'Music box', [['On', true], ['Off', false]]],
     ['speed', 'Boss speed', [['Gentle', 'gentle'], ['Faster', 'normal']]],
     ['capitals', 'Letters', [['abc', false], ['ABC', true]]],
-    ['hands', 'Finger guide hands', [['Show', true], ['Hide', false]]],
+    ['hands', 'Finger guide on the keys', [['Always', true], ['When stuck', false]]],
     ['unlockAll', 'Open every stop', [['No', false], ['Yes', true]]],
   ];
   const draw = () => {

@@ -1,7 +1,7 @@
 // Grown-up settings and progress, kept on this device only.
 const KEY = 'block-snakes-v1';
 const defaults = {
-  sound: true, voice: true, music: false, speed: 'gentle', capitals: false, hands: true,
+  sound: true, voice: true, music: true, speed: 'gentle', capitals: false, hands: true,
   progress: {}, // stopId -> stars (1-3)
 };
 

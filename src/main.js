@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { makeStage, dressWorld, Particles, UP, PAINT, rand } from './scene.js';
-import { Snake, Boss } from './snake.js';
+import { makeStage, dressWorld, Particles, UP, PAINT, woodMat } from './scene.js';
+import { Snake, Boss, makeBlock, glowMat } from './snake.js';
 import { WORLDS, FINGER } from './levels.js';
 import { settings, save } from './settings.js';
-import { unlock, loadVoice, say, sfx, music } from './audio.js';
+import { unlock, loadVoice, say, any, poolIds, busy, sfx, music } from './audio.js';
 import { makeHud, openMap, openGrown, stopId, unlocked } from './hud.js';
 
 const stage = makeStage(document.querySelector('canvas'));
@@ -17,7 +17,29 @@ const boiler = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.9, 24), red
 boiler.rotation.x = Math.PI / 2; boiler.position.set(0, -0.6, -0.95);
 const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.05, 0.22, 16), new THREE.MeshStandardMaterial({ color: '#222', roughness: 0.4 }));
 chimney.position.set(0, -0.42, -1.3);
-camera.add(boiler, chimney);
+const gold = new THREE.MeshStandardMaterial({ color: '#e8b33a', roughness: 0.3, metalness: 0.4 });
+const bandGeo = new THREE.TorusGeometry(0.205, 0.014, 8, 32);
+const bands = [-0.62, -0.95, -1.28].map((z) => { const b = new THREE.Mesh(bandGeo, gold); b.position.set(0, -0.6, z); return b; });
+const dome = new THREE.Mesh(new THREE.SphereGeometry(0.075, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), gold);
+dome.position.set(0, -0.415, -0.98);
+const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), new THREE.MeshStandardMaterial({ color: '#fff3c4', emissive: '#ffd46b', emissiveIntensity: 1.2 }));
+lamp.position.set(0, -0.43, -1.42);
+// the block cannon: a little wooden barrel on top of the boiler that kicks back on every shot
+const cannon = new THREE.Group();
+const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.085, 0.36, 24), red);
+barrel.rotation.x = Math.PI / 2;
+const muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.022, 10, 28), gold);
+muzzle.position.z = 0.18;
+const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.016, 8, 28), gold);
+ring.position.z = -0.08;
+cannon.add(barrel, muzzle, ring);
+// bottom right of the view, clear of the keyboard; it turns to aim at the block to hit
+const CANNON_AT = new THREE.Vector3(0.95, -0.66, -1.6);
+cannon.position.copy(CANNON_AT);
+cannon.scale.setScalar(0.7);
+camera.add(boiler, chimney, dome, lamp, cannon, ...bands);
+let recoil = 0, freeze = 0;
+const shots = [], flashes = [];
 const puffGeo = new THREE.SphereGeometry(0.06, 10, 8);
 const comboMats = PAINT.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 }));
 
@@ -28,7 +50,7 @@ let cur = { w: 0, s: 0 };
 let queue = [], qi = 0, snake = null, spawnAt = 0, worldShown = -1;
 let wrongs = 0, missRow = 0, combo = 0, idle = 0, lastHelp = 0;
 let speed = 0, mode = 'play', shake = 0, started = false;
-let doneNext = null;
+let doneNext = null, nudges = 0, bumps = 0;
 
 const itemVoice = (item) => (item == null ? 'm_1' : item === ' ' ? 'fg_8' : item.length === 1 ? `l_${item}` : `w_${item.replace(/ /g, '_')}`);
 const totalStars = () => Object.values(settings.progress).reduce((a, b) => a + b, 0);
@@ -50,8 +72,8 @@ function startStop(w, s) {
     dressWorld(stage, WORLDS[w].id);
     worldShown = w;
     if (started) say(`world_${WORLDS[w].id}`);
-  }
-  wrongs = 0; missRow = 0; combo = 0;
+  } else if (started) say(any('go'));
+  wrongs = 0; missRow = 0; combo = 0; bumps = 0;
   mode = 'play';
   const world = WORLDS[w];
   if (s === 'boss') {
@@ -85,14 +107,17 @@ function spawnU(dist) {
 function spawn() {
   if (cur.s === 'boss') {
     const b = WORLDS[cur.w].boss;
-    snake = new Boss(game, b, spawnU(13), onBossStage);
+    snake = new Boss(game, b, spawnU(9.5), onBossStage);
     hud.boss(b.name, 'Knock off its blocks');
-    say(`boss_${WORLDS[cur.w].id}`).then(() => mode === 'play' && say('armour'));
+    const id = WORLDS[cur.w].id;
+    loadVoice([...poolIds(`bi_${id}`), ...poolIds('bh'), ...poolIds('bg')]);
+    say(`boss_${id}`).then(() => mode === 'play' && say(any(`bi_${id}`))).then(() => mode === 'play' && say('armour'));
     sfx.thud();
   } else {
     const item = queue[qi];
-    snake = new Snake(game, item, spawnU(9), qi % 2 ? 1 : -1);
-    if (started) say(itemVoice(item), { after: 0.15 });
+    snake = new Snake(game, item, spawnU(11), qi % 2 ? 1 : -1);
+    const me = snake;
+    if (started) (Math.random() < 0.35 ? say(any('sn')) : Promise.resolve()).then(() => snake === me && !me.gone && say(itemVoice(item), { after: 0.15 }));
   }
   snake.onGone = onSnakeGone;
   idle = 0;
@@ -104,27 +129,47 @@ function onBossStage(what) {
   if (what === 'words') { hud.boss(b.name, 'Type its words'); say('bosswords').then(() => say(itemVoice(snake.seq))); }
   if (what === 'word') say(itemVoice(snake.seq));
   if (what === 'dash') { hud.boss(b.name, 'It is coming! Quick!'); say('dash'); sfx.whistle(0.8); }
-  if (what === 'bump') { sfx.thud(); shake = 0.5; }
+  if (what === 'bump') { sfx.thud(); shake = 0.5; bumps++; }
   hud.setNext(snake.next());
 }
 
 function onSnakeGone() {
   if (cur.s === 'boss') {
     hud.boss(null);
-    say('bosswin');
+    say(any('bg')).then(() => say('bosswin'));
     for (let i = 0; i < 4; i++) setTimeout(() => sfx.whistle(0.25), 400 + i * 300);
-    finishStop(3, true);
+    finishStop(Math.max(1, 3 - bumps), true);
     return;
   }
+  flyHome(qi);
   qi++;
-  hud.beads(queue.length, qi, PAINT);
+  setTimeout(() => hud.beads(queue.length, qi, PAINT), reduced ? 0 : 520);
   if (qi >= queue.length) {
     finishStop(wrongs <= 2 ? 3 : wrongs <= 6 ? 2 : 1, false);
   } else {
-    if (Math.random() < 0.55) say(`p_${Math.floor(rand(0, 6))}`);
+    const r = Math.random();
+    say(r < 0.35 ? any('sg') : r < 0.8 ? any('p') : null);
     spawnAt = performance.now() + 900;
   }
   hud.setNext(null);
+}
+
+// the beaten snake's head flies up into its slot in the row at the top
+function flyHome(i) {
+  const slot = document.querySelectorAll('.bead')[i];
+  if (!slot || reduced || !snake) return;
+  const p = snake.head.getWorldPosition(new THREE.Vector3()).project(camera);
+  const r = slot.getBoundingClientRect();
+  const el = document.createElement('i');
+  el.className = 'bead on flyhead';
+  el.style.setProperty('--c', PAINT[i % PAINT.length]);
+  document.body.append(el);
+  const x0 = (p.x * 0.5 + 0.5) * innerWidth, y0 = (-p.y * 0.5 + 0.5) * innerHeight;
+  el.animate([
+    { transform: `translate(${x0}px, ${y0}px) scale(3)` },
+    { transform: `translate(${(x0 + r.left) / 2}px, ${Math.min(y0, r.top) - 60}px) scale(2.2)`, offset: 0.5 },
+    { transform: `translate(${r.left}px, ${r.top}px) scale(1.15)` },
+  ], { duration: 520, easing: 'cubic-bezier(.3,.1,.4,1)' }).onfinish = () => el.remove();
 }
 
 function finishStop(st, boss) {
@@ -158,34 +203,55 @@ function goOn() {
   startStop(n.w, n.s);
 }
 
-// --- shots: a little letter tile flies from the key to the block
+// --- shots: a little letter block flies from the engine's cannon to the snake's block
 function fire(k) {
   const target = snake;
-  const r = hud.keyRect(k);
-  const to = target.targetPoint().project(camera);
-  const tx = (to.x * 0.5 + 0.5) * innerWidth, ty = (-to.y * 0.5 + 0.5) * innerHeight;
   const seqId = target.seqId;
   target.pending++;
   const land = () => {
     if (target.gone || target.seqId !== seqId) return;
     target.pending = Math.max(0, target.pending - 1);
+    const at = target.targetPoint();
     target.hit();
+    flash(at);
+    freeze = reduced ? 0 : 0.06; shake = Math.max(shake, 0.12);
+    if (!target.gone && !busy() && Math.random() < 0.3) say(any(cur.s === 'boss' ? 'bh' : 'sh'));
     if (!target.gone && target === snake) hud.setNext(snake.next());
   };
-  if (!r || reduced) { setTimeout(land, 60); return; }
-  const el = document.createElement('div');
-  el.className = 'fly';
-  el.textContent = k === ' ' ? '' : settings.capitals ? k.toUpperCase() : k;
-  el.style.background = getComputedStyle(hud.keyEl(k)).getPropertyValue('--fc');
-  document.body.append(el);
-  const x0 = r.left + r.width / 2, y0 = r.top + r.height / 2;
-  const mx = (x0 + tx) / 2, my = Math.min(y0, ty) - 80;
-  el.animate([
-    { transform: `translate(${x0}px, ${y0}px) scale(1)` },
-    { transform: `translate(${mx}px, ${my}px) scale(0.9) rotate(180deg)`, offset: 0.55 },
-    { transform: `translate(${tx}px, ${ty}px) scale(0.45) rotate(360deg)` },
-  ], { duration: 260, easing: 'cubic-bezier(.3,.1,.5,1)' }).onfinish = () => { el.remove(); land(); };
-  el.style.left = '0'; el.style.top = '0';
+  recoil = 1;
+  if (reduced) { setTimeout(land, 60); return; }
+  const m = makeBlock(k, PAINT[shots.length % 4], 0.16);
+  cannon.updateMatrixWorld();
+  const from = new THREE.Vector3(0, 0, 0.2).applyMatrix4(cannon.matrixWorld);
+  m.position.copy(from);
+  scene.add(m);
+  shots.push({ m, from, target, t: 0, land });
+}
+
+function flash(p) {
+  const f = new THREE.Sprite(glowMat.clone());
+  f.position.copy(p);
+  scene.add(f);
+  flashes.push({ f, t: 0 });
+}
+
+function updateShots(dt) {
+  for (let i = shots.length - 1; i >= 0; i--) {
+    const s = shots[i];
+    s.t += dt / 0.22;
+    const to = s.target.gone ? s.m.position : s.target.targetPoint();
+    const k = Math.min(1, s.t);
+    s.m.position.lerpVectors(s.from, to, k).y += Math.sin(k * Math.PI) * 0.5;
+    s.m.rotation.set(k * 9, k * 6, 0);
+    if (s.t >= 1) { scene.remove(s.m); shots.splice(i, 1); s.land(); }
+  }
+  for (let i = flashes.length - 1; i >= 0; i--) {
+    const f = flashes[i];
+    f.t += dt / 0.18;
+    f.f.scale.setScalar(0.4 + f.t * 1.4);
+    f.f.material.opacity = 1 - f.t;
+    if (f.t >= 1) { scene.remove(f.f); f.f.material.dispose(); flashes.splice(i, 1); }
+  }
 }
 
 function handleKey(k) {
@@ -193,7 +259,7 @@ function handleKey(k) {
     started = true;
     unlock();
     music(settings.music);
-    loadVoice(['hello', 'm_0', 'm_1', 'combo', 'stopdone', ...Array.from({ length: 9 }, (_, i) => `fg_${i}`), ...Array.from({ length: 6 }, (_, i) => `p_${i}`)]);
+    loadVoice(['hello', 'm_0', 'm_1', 'combo', 'stopdone', ...Array.from({ length: 9 }, (_, i) => `fg_${i}`), ...['p', 'm', 'fgb', 'go', 'row', 'sn', 'sh', 'sm', 'sg', 'sy'].flatMap(poolIds), 'bosswords', 'armour', 'dash', 'bosswin']);
     if (!settings.progress['rug-0']) say('hello').then(() => snake && !snake.gone && say(itemVoice(snake.next())));
     else if (snake) say(itemVoice(snake.seq));
     if (!snake || k !== snake.next()) return;
@@ -209,10 +275,13 @@ function handleKey(k) {
     hud.help(false);
     if (combo % 8 === 0) {
       sfx.whistle(0.4);
-      const p = chimney.getWorldPosition(new THREE.Vector3());
+      const p = new THREE.Vector3(0, -0.15, -1.6).applyMatrix4(camera.matrixWorld);
       game.particles.burst(p, { count: 14, geo: puffGeo, mats: comboMats, speed: 1.2, up: 1.8, gravity: -0.3, life: 1.4, size: 1.4 });
       if (combo % 24 === 0) say('combo');
     }
+    if (combo === 5) say('row_0');
+    else if (combo === 10) say('row_2');
+    else if (combo === 16) say('row_1');
     hud.setNext(snake.done ? null : snake.next());
   } else {
     hud.press(k, false);
@@ -220,10 +289,11 @@ function handleKey(k) {
     sfx.wrong();
     document.body.classList.remove('nudge'); void document.body.offsetWidth; document.body.classList.add('nudge');
     wrongs++; missRow++; combo = 0;
+    if (missRow === 1 && !busy() && Math.random() < 0.6) say(any('sm'));
     if (missRow >= 2) {
       hud.help(true);
       const now = performance.now();
-      if (now - lastHelp > 2500) { lastHelp = now; say(`fg_${FINGER[want]}`).then(() => say(itemVoice(want === ' ' ? ' ' : want))); }
+      if (now - lastHelp > 2500) { lastHelp = now; say(missRow % 2 ? `fg_${FINGER[want]}` : `fgb_${FINGER[want]}`).then(() => say(itemVoice(want === ' ' ? ' ' : want))); }
     }
   }
 }
@@ -243,7 +313,7 @@ document.querySelector('[data-open="map"]').addEventListener('click', () => open
 document.querySelector('[data-open="grown"]').addEventListener('click', () => openGrown((k) => {
   if (k === 'music') { unlock(); music(settings.music); }
   if (k === 'capitals') { hud.relabel(); if (snake && cur.s !== 'boss' && !snake.gone) { const t = snake.typed; snake.setSequence(snake.seq); snake.typed = 0; hud.setNext(snake.next()); void t; } }
-  if (k === 'hands') document.body.classList.toggle('hands-off', !settings.hands);
+  if (k === 'hands') document.body.classList.toggle('guide-on', !!settings.hands);
   if (k === 'reset') startStop(0, 0);
 }));
 
@@ -262,13 +332,32 @@ const look = new THREE.Vector3(), lookSm = new THREE.Vector3(), tmp = new THREE.
 let chuffT = 0;
 const clock = new THREE.Clock();
 function loop() {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const realDt = Math.min(clock.getDelta(), 0.05);
+  // a tiny hit-stop: the world holds still for a moment when a block is knocked off
+  const dt = freeze > 0 ? 0 : realDt;
+  freeze = Math.max(0, freeze - realDt);
+  updateShots(realDt);
+  recoil = Math.max(0, recoil - realDt * 7);
+  cannon.position.copy(CANNON_AT);
+  if (snake && !snake.gone && !snake.done) cannon.lookAt(snake.targetPoint());
+  cannon.translateZ(-recoil * 0.07);
+  // the engine lamp glows brighter as the streak grows
+  lamp.material.emissiveIntensity = 0.8 + Math.min(combo, 12) * 0.3;
   const t = clock.elapsedTime;
   if (mode === 'play' && (!snake || snake.gone) && performance.now() > spawnAt) spawn();
 
   const ahead = snake && !snake.gone ? (snake.u - game.u) * curve.length : Infinity;
   const base = settings.speed === 'gentle' ? 3.2 : 4;
-  const want = mode === 'done' ? base * 0.6 : snake && (cur.s === 'boss' || ahead < 5.5) ? 0 : base;
+  // the train keeps rolling slowly and the snake slithers along beside it, except near a tunnel or the bridge
+  let want = mode === 'done' ? base * 0.6 : base;
+  if (snake && !snake.gone && mode === 'play') {
+    if (cur.s === 'boss') want = 0;
+    else if (ahead < 7.5) {
+      const blocked = (u) => curve.frame(u).p.y > 0.05 || stage.tunnelAts?.some((a) => Math.abs(((u - a + 1.5) % 1) - 0.5) < 3.5 / curve.length);
+      want = blocked(snake.u + 1 / curve.length) ? 0 : base * 0.4;
+      if (want && ahead < 6.5) snake.u = game.u + 6.5 / curve.length;
+    }
+  }
   speed += (want - speed) * Math.min(1, dt * 2.5);
   game.u = (game.u + (speed * dt) / curve.length) % 1;
 
@@ -292,7 +381,9 @@ function loop() {
       idle = 0;
       hud.help(true);
       const k = snake.next();
-      if (k != null && started) say(itemVoice(snake.seq.length === 1 ? k : snake.seq)).then(() => say(`fg_${FINGER[k]}`));
+      // every other nudge the snake itself pipes up first
+      if (k != null && started) (cur.s !== 'boss' && (nudges++ % 2) ? say(any('sy')) : Promise.resolve())
+        .then(() => say(itemVoice(snake.seq.length === 1 ? k : snake.seq))).then(() => say(nudges % 2 ? `fgb_${FINGER[k]}` : `fg_${FINGER[k]}`));
     }
   }
   stage.sun.position.copy(f.p).add(SUN);
@@ -316,7 +407,7 @@ document.fonts.load('64px ABeeZee').finally(() => {
     const near = setInterval(() => { if (snake) { game.u = (snake.u - 4 / curve.length + 1) % 1; clearInterval(near); } }, 100);
   }
   // dev only: ?autoplay types every next key, for headless play tests
-  if (import.meta.env.DEV && s.has('autoplay')) setInterval(() => handleKey(mode === 'done' ? ' ' : snake && !snake.gone ? snake.next() ?? 'x' : 'x'), 250);
+  if (import.meta.env.DEV && s.has('autoplay')) setInterval(() => handleKey(mode === 'done' ? ' ' : snake && !snake.gone ? snake.next() ?? 'x' : 'x'), +(s.get('autoplay') || 250));
   startStop(start.w, start.s);
   requestAnimationFrame(loop);
 });

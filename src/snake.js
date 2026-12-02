@@ -7,12 +7,21 @@ const beadGeo = new THREE.SphereGeometry(1, 20, 14).scale(1, 1, 0.8);
 const paintMats = PAINT.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.3 }));
 const white = new THREE.MeshStandardMaterial({ color: '#fdfaf2', roughness: 0.4 });
 const black = new THREE.MeshStandardMaterial({ color: '#151515', roughness: 0.3 });
+const crownMat = new THREE.MeshStandardMaterial({ color: '#f2b029', roughness: 0.25, metalness: 0.5, side: THREE.DoubleSide });
 const tongueMat = new THREE.MeshStandardMaterial({ color: '#e0405a', roughness: 0.4 });
 const chipGeo = new THREE.BoxGeometry(0.07, 0.07, 0.07);
 const starGeo = new THREE.OctahedronGeometry(0.09);
 const starMat = new THREE.MeshStandardMaterial({ color: '#f2b029', emissive: '#7a5200', roughness: 0.3 });
 
 const V = new THREE.Vector3();
+// a soft warm glow behind the block to type next
+export const glowMat = new THREE.SpriteMaterial({ depthWrite: false, transparent: true, map: (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 4, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,236,170,0.95)'); g.addColorStop(0.45, 'rgba(255,214,120,0.45)'); g.addColorStop(1, 'rgba(255,214,120,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})() });
 const show = (ch) => (settings.capitals ? ch.toUpperCase() : ch);
 
 const blockMats = new Map(), blockGeos = new Map();
@@ -26,33 +35,34 @@ export function makeBlock(ch, color, size) {
 }
 
 const G = {
-  skull: new THREE.SphereGeometry(0.3, 28, 20),
-  eye: new THREE.CircleGeometry(0.085, 24),
-  pupil: new THREE.CircleGeometry(0.045, 20),
-  smile: new THREE.TorusGeometry(0.09, 0.012, 6, 20, Math.PI),
+  ball: new THREE.SphereGeometry(1, 28, 20),
+  smile: new THREE.TorusGeometry(0.085, 0.014, 6, 20, Math.PI),
   mouth: new THREE.CircleGeometry(0.06, 20),
   fork: new THREE.BoxGeometry(0.018, 0.012, 0.12),
   stem: new THREE.BoxGeometry(0.03, 0.012, 0.14),
+  brow: new THREE.BoxGeometry(0.13, 0.03, 0.03),
 };
+const blush = new THREE.MeshStandardMaterial({ color: '#f08a8a', roughness: 0.8, transparent: true, opacity: 0.7 });
+const ball = (mat, r, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(G.ball, mat); m.position.set(x, y, z); m.scale.set(r * sx, r * sy, r * sz); return m; };
 
-function makeHead(color) {
+// Head faces +z (the camera). Big round eyes on top, a soft snout, blush cheeks.
+function makeHead(color, angry = false) {
   const h = new THREE.Group();
-  const skull = new THREE.Mesh(G.skull, color);
-  skull.scale.set(1.05, 0.9, 1.2);
-  h.add(skull);
+  const g = new THREE.Group();
+  g.scale.setScalar(1.3);
+  h.add(g);
+  g.add(ball(color, 0.3, 0, 0, 0, 1.1, 0.85, 1), ball(color, 0.3, 0, -0.07, 0.17, 0.85, 0.55, 0.8));
   const pupils = [];
   for (const sx of [-1, 1]) {
-    const eye = new THREE.Mesh(G.eye, white);
-    eye.position.set(sx * 0.15, 0.1, 0.33); eye.rotation.y = sx * 0.35;
-    const pup = new THREE.Mesh(G.pupil, black);
-    pup.position.set(sx * 0.15, 0.1, 0.336); pup.rotation.y = sx * 0.35;
-    h.add(eye, pup);
+    const pup = ball(black, 0.065, sx * 0.14, 0.1, 0.33);
+    g.add(ball(white, 0.13, sx * 0.14, 0.1, 0.22), pup, ball(white, 0.022, sx * 0.12, 0.13, 0.39), ball(blush, 0.06, sx * 0.21, -0.05, 0.2, 1, 0.6, 0.5), ball(black, 0.016, sx * 0.05, -0.02, 0.4));
     pupils.push(pup);
+    if (angry) { const b = new THREE.Mesh(G.brow, black); b.position.set(sx * 0.14, 0.25, 0.3); b.rotation.z = sx * -0.45; g.add(b); }
   }
   const smile = new THREE.Mesh(G.smile, black);
-  smile.position.set(0, -0.04, 0.35); smile.rotation.z = Math.PI;
+  smile.position.set(0, -0.1, 0.37); smile.rotation.z = Math.PI;
   const mouth = new THREE.Mesh(G.mouth, black);
-  mouth.position.set(0, -0.08, 0.352); mouth.scale.y = 0.6; mouth.visible = false;
+  mouth.position.set(0, -0.12, 0.375); mouth.scale.y = 0.6; mouth.visible = false;
   const tongue = new THREE.Group();
   for (const sx of [-1, 1]) {
     const fork = new THREE.Mesh(G.fork, tongueMat);
@@ -62,14 +72,14 @@ function makeHead(color) {
   const stem = new THREE.Mesh(G.stem, tongueMat);
   stem.position.z = 0.05;
   tongue.add(stem);
-  tongue.position.set(0, -0.08, 0.33);
-  h.add(smile, mouth, tongue);
+  tongue.position.set(0, -0.12, 0.36);
+  g.add(smile, mouth, tongue);
   h.userData = { smile, mouth, tongue, pupils };
   return h;
 }
 
 export class Snake {
-  constructor(game, item, u, side, { scale = 1, segments = 13 } = {}) {
+  constructor(game, item, u, side, { scale = 1, segments = 13, angry = false } = {}) {
     this.game = game;
     this.item = item;
     this.typed = 0;
@@ -82,9 +92,9 @@ export class Snake {
     this.gone = false;
     this.k = scale;
     this.group = new THREE.Group();
-    const f = game.curve.frame(u);
-    this.group.position.copy(f.p).addScaledVector(f.side, side * 1.45 * Math.max(1, scale * 0.85));
-    this.group.position.y = 0;
+    this.lane = side * 1.5 * Math.max(1, scale * 0.85);
+    this.out = side;
+    this.place();
     game.scene.add(this.group);
 
     this.R = 0.22;
@@ -97,18 +107,20 @@ export class Snake {
       this.group.add(m);
       this.segs.push(m);
     }
-    this.head = makeHead(paintMats[(offset + 2) % 4]);
+    this.head = makeHead(paintMats[(offset + 2) % 4], angry);
     this.head.traverse((o) => (o.castShadow = true));
     this.group.add(this.head);
     this.group.scale.setScalar(0.01);
 
     this.label = new THREE.Group();
+    this.glow = new THREE.Sprite(glowMat);
     this.group.add(this.label);
     this.setSequence(item);
   }
 
   setSequence(seq) {
     this.label.clear();
+    this.label.add(this.glow);
     this.seq = seq;
     this.seqId = (this.seqId || 0) + 1;
     this.typed = 0;
@@ -127,10 +139,19 @@ export class Snake {
   next() { return this.seq[this.typed + this.pending]; }
   get done() { return this.typed + this.pending >= this.seq.length; }
 
+  // Where the snake stands: beside the track at its own u, so it can slither along with the train.
+  place() {
+    const f = this.game.curve.frame(this.u);
+    this.group.position.copy(f.p).addScaledVector(f.side, this.lane);
+    this.group.position.y = 0;
+  }
+
+  // Head (s = 0) raised like a cobra; the body lies on the floor and trails off sideways in an S.
   bodyPoint(s, t, out) {
-    const H = 0.7 * (1 + this.hiss * 0.35);
-    const wave = Math.sin(s * 7 - t * 3.2) * 0.32 * Math.min(1, s * 3);
-    out.set(wave, this.R + H * Math.pow(Math.max(0, 1 - s * 2.4), 2), -s * 2.6 + this.hiss * 0.45 - this.flinch * 0.45);
+    const H = 0.75 * (1 + this.hiss * 0.35);
+    const wave = Math.sin(s * 8 - t * 3.2) * 0.24 * Math.min(1, s * 3);
+    const back = (1 - Math.min(1, s * 3)) * (this.hiss * 0.45 - this.flinch * 0.45);
+    out.set(this.out * Math.max(0, s - 0.12) * 2.4, this.R + H * Math.pow(Math.max(0, 1 - s / 0.3), 2), -s * 1.1 + wave + back);
     return out;
   }
 
@@ -142,7 +163,11 @@ export class Snake {
     const e = 1 - Math.pow(1 - Math.min(1, this.age / 0.55), 3);
     const pop = this.age < 0.55 ? 1 + Math.sin(e * Math.PI) * 0.15 : 1;
     this.group.scale.setScalar(Math.max(0.01, e * pop * this.k));
+    this.place();
     this.group.lookAt(V.copy(camPos).setY(this.group.position.y));
+    // the tail trails away from the track, whichever side of the screen the snake is on
+    const sx = V.copy(this.group.position).applyMatrix4(this.game.camera.matrixWorldInverse).x;
+    this.out += ((sx > 0 ? 1 : -1) - this.out) * Math.min(1, dt * 3);
 
     const p = V;
     for (let k = 0; k < this.segs.length; k++) {
@@ -167,12 +192,15 @@ export class Snake {
     hd.tongue.scale.z = this.hiss > 0.1 ? 1 + Math.sin(t * 30) * 0.4 : (Math.sin(t * 2.3) > 0.85 ? 1 : 0.01);
     hd.pupils.forEach((pp) => { pp.position.y = 0.1 - this.flinch * 0.03; });
 
-    this.label.position.set(0, p.y + 0.95 + (this.k > 1 ? 0.3 : 0), p.z);
+    this.label.position.set(0, p.y + 1.05 + (this.k > 1 ? 0.3 : 0), p.z);
     this.tickBlocks(t);
   }
 
   tickBlocks(t) {
     const nx = this.typed + this.pending;
+    const nb = this.blocks[nx];
+    this.glow.visible = !!nb && nb.parent === this.label;
+    if (this.glow.visible) { this.glow.position.copy(nb.position).setZ(-0.1); this.glow.scale.setScalar(this.blockSize * (2.3 + Math.sin(t * 5) * 0.2)); }
     this.blocks.forEach((b, i) => {
       if (b.parent !== this.label) return;
       const isNext = i === nx;
@@ -200,7 +228,7 @@ export class Snake {
     if (b && b.parent) g.particles.debris(b, new THREE.Vector3(rand(-1.5, 1.5), 3.5, rand(0.5, 2)), this.blockSize / 2);
     const p = b ? b.getWorldPosition(new THREE.Vector3()) : this.head.getWorldPosition(new THREE.Vector3());
     g.particles.burst(p, { count: 10, geo: chipGeo, mats: [woodMat, ...paintMats], speed: 2.2, up: 1.6, life: 0.7 });
-    sfx.hit();
+    sfx.hit(this.typed - 1);
     if (this.typed >= this.seq.length) return this.finished();
     if (this.seq[this.typed - 1] === ' ') return;
     for (let i = 0; i < this.perLetter && this.segs.length > 4; i++) {
@@ -230,7 +258,7 @@ export class Snake {
 // A boss: big snake in three stages. Armour blocks on its back, then words, then a dash down the track.
 export class Boss extends Snake {
   constructor(game, boss, u, onStage) {
-    super(game, boss.armour.join(''), u, 1, { scale: 1.9, segments: 18 });
+    super(game, boss.armour.join(''), u, 1, { scale: 1.9, segments: 18, angry: true });
     this.boss = boss;
     this.stage = 0;
     this.wordIdx = 0;
@@ -238,6 +266,27 @@ export class Boss extends Snake {
     this.dashDist = 0;
     this.baseU = u;
     this.placeArmour();
+    this.addProp(boss.name);
+  }
+
+  // one thing that makes each boss its own character
+  addProp(name) {
+    const g = new THREE.Group();
+    const top = (m) => { m.castShadow = true; g.add(m); return m; };
+    if (name === 'Box King') {
+      top(new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.22, 0.16, 5, 1, true), crownMat)).position.y = 0.42;
+      for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; const sp = top(new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 8), crownMat)); sp.position.set(Math.cos(a) * 0.23, 0.56, Math.sin(a) * 0.23); }
+    } else if (name === 'Tall Tower') {
+      for (let i = 0; i < 3; i++) { const b = top(makeBlock('etu'[i], PAINT[i], 0.2)); b.position.set(0, 0.48 + i * 0.2, 0); b.rotation.y = i * 0.4; }
+    } else if (name === 'Book Worm') {
+      const book = top(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.36), paintMats[2]));
+      book.position.y = 0.44; book.rotation.z = 0.25;
+      for (const sx of [-1, 1]) { const lens = top(new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.018, 8, 24), black)); lens.position.set(sx * 0.17, 0.22, 0.32); }
+    } else {
+      const bow = top(new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.05, 10, 20), paintMats[0]));
+      bow.position.set(0.18, 0.4, 0); bow.scale.set(1.4, 0.8, 0.6);
+    }
+    this.head.add(g);
   }
 
   placeArmour() {
@@ -260,8 +309,8 @@ export class Boss extends Snake {
       // dash: creep along the track toward the train
       const speed = settings.speed === 'gentle' ? 0.55 : 0.9;
       this.dashDist = Math.max(2.6, this.dashDist - dt * speed * (this.flinch > 0.3 ? -3 : 1));
-      const f = this.game.curve.frame(this.game.u + this.dashDist / this.game.curve.length);
-      this.group.position.copy(f.p); this.group.position.y = Math.max(0, f.p.y);
+      this.u = this.game.u + this.dashDist / this.game.curve.length;
+      this.lane *= 1 - Math.min(1, dt * 2);
       if (this.dashDist <= 2.61 && !this.bumped) {
         this.bumped = true;
         this.onStage?.('bump');

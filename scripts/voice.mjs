@@ -1,6 +1,7 @@
-// Generates the game's voice clips with ElevenLabs. Skips clips that already exist.
+// Generates the game's voice clips with ElevenLabs: a narrator, the talking snakes and the bosses.
+// Skips clips that already exist. Writes src/pools.json with how many clips each random pool has.
 // Usage: node scripts/voice.mjs [--dry]
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { WORLDS, LETTER_SAY, FINGER_NAME } from '../src/levels.js';
 
@@ -28,6 +29,33 @@ Object.assign(lines, {
   bosswin: 'You beat it! Hooray!', stopdone: 'All done! Choo choo!', combo: 'Full steam ahead!',
 });
 
+// Random pools: more ways to say the same thing, so the game does not repeat itself.
+const pool = (id, list, start = 0) => list.forEach((t, i) => (lines[`${id}_${i + start}`] = t));
+pool('p', ['Amazing!', 'Brilliant!', 'Look at you go!', 'Awesome typing!', 'Bonk!', 'High five!', 'So fast!', 'Woo hoo!', 'Bullseye!', 'Keep it up!'], 6);
+pool('m', ['Almost!', 'Not that one.', 'So close!', 'Have another go!', 'Look for the glowing key.'], 2);
+const SHORT = ['Left little finger!', 'Left ring finger!', 'Left middle finger!', 'Left pointer finger!', 'Right pointer finger!', 'Right middle finger!', 'Right ring finger!', 'Right little finger!', 'Thumb on the space bar!'];
+pool('fgb', SHORT);
+pool('go', ['Here come the snakes!', 'All aboard!', 'Snakes ahead!', 'Next stop!']);
+pool('row', ['Five in a row!', 'On a roll!', 'Ten in a row!']);
+Object.assign(lines, { bossarmour: 'Its blocks are gone!', bosslast: 'One more!' });
+
+// Talking snakes and bosses: silly and cheeky, never scary.
+const SNAKE = { voice: 'FGY2WhTYpPnrIDTdsKH5', stability: 0.3, style: 0.8 }; // Laura: quirky
+const BOSS = { voice: 'SOYHLrjzK2X1ezoPC6cr', stability: 0.35, style: 0.7 }; // Harry: animated warrior
+const voiced = {};
+const spool = (id, list, who) => list.forEach((t, i) => { lines[`${id}_${i}`] = t; voiced[`${id}_${i}`] = who; });
+spool('sn', ['Hiss! Can you catch me?', 'Hello! What letter am I?', 'Bet you can\'t type me!', 'Ssslither slither!', 'Peekaboo!', 'Here I come!'], SNAKE);
+spool('sh', ['Ow!', 'Hey!', 'Eek!', 'Oof!', 'My block!', 'Wobble!'], SNAKE);
+spool('sm', ['Hee hee! Missed me!', 'Nope! Not that one!', 'Ssso close!'], SNAKE);
+spool('sg', ['You got me!', 'Oh no, my blocks!', 'Too fast for me!', 'Bye bye!', 'I\'m all wobbly!'], SNAKE);
+spool('sy', ['Yawn... I\'m waiting!', 'Hello? Are you there?'], SNAKE);
+for (const w of WORLDS) {
+  const n = w.boss.name;
+  spool(`bi_${w.id}`, [`I am ${n}! Hissss!`], BOSS);
+}
+spool('bh', ['Hey! My armour!', 'Ouch!', 'Grrr!'], BOSS);
+spool('bg', ['Noooo! You beat me!', 'Hiss! Next time!'], BOSS);
+
 const todo = Object.entries(lines).filter(([id]) => !existsSync(new URL(`${id}.mp3`, OUT)));
 const chars = todo.reduce((a, [, t]) => a + t.length, 0);
 console.log(`${Object.keys(lines).length} lines, ${todo.length} to make, ${chars} characters`);
@@ -35,14 +63,19 @@ if (process.argv.includes('--dry')) process.exit(0);
 
 const key = readFileSync(`${homedir()}/.config/elevenlabs/api_key`, 'utf8').trim();
 for (const [id, text] of todo) {
-  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${VOICE}?output_format=mp3_44100_64`, {
+  const who = voiced[id] || { voice: VOICE, stability: 0.45, style: 0.45 };
+  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${who.voice}?output_format=mp3_44100_64`, {
     method: 'POST',
     headers: { 'xi-api-key': key, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, model_id: 'eleven_multilingual_v2', voice_settings: { stability: 0.45, similarity_boost: 0.8, style: 0.45, use_speaker_boost: true } }),
+    body: JSON.stringify({ text, model_id: 'eleven_multilingual_v2', voice_settings: { stability: who.stability, similarity_boost: 0.8, style: who.style, use_speaker_boost: true } }),
   });
   if (!res.ok) { console.error(id, res.status, await res.text()); process.exit(1); }
   writeFileSync(new URL(`${id}.mp3`, OUT), Buffer.from(await res.arrayBuffer()));
   process.stdout.write('.');
 }
 writeFileSync(new URL('lines.json', OUT), JSON.stringify(lines, null, 1));
+const pools = {};
+// pools count the clips that exist, so a missing clip is never asked for
+for (const id of readdirSync(OUT).filter((f) => f.endsWith('.mp3')).map((f) => f.slice(0, -4))) { const m = id.match(/^(.*)_(\d+)$/); if (m && !/^(fg|l|w)$/.test(m[1])) pools[m[1]] = Math.max(pools[m[1]] || 0, +m[2] + 1); }
+writeFileSync(new URL('../src/pools.json', import.meta.url), JSON.stringify(pools));
 console.log('\ndone');

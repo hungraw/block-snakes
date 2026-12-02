@@ -64,7 +64,23 @@ export function letterFace(ch, color, size = 256) {
   return faceCache.get(id);
 }
 
-// Every scenery block face (26 letters x 4 paints) on one texture, so all scenery blocks share one material.
+// Scenery blocks show pictures in softer paint, so only the snake's blocks carry letters.
+const SOFT = ['#d9796c', '#e8c46e', '#7a9fcf', '#79b083'];
+function drawPicture(x, n, color, size) {
+  const k = size / 256, c = size / 2;
+  x.drawImage(grainTile(size), 0, 0);
+  x.strokeStyle = color; x.lineWidth = 22 * k; x.strokeRect(20 * k, 20 * k, size - 40 * k, size - 40 * k);
+  x.fillStyle = color; x.beginPath();
+  const r = 62 * k;
+  if (n === 0) for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * 0.45 : r; x.lineTo(c + Math.cos(a) * rr, c + Math.sin(a) * rr); }
+  else if (n === 1) { x.moveTo(c, c + r * 0.8); x.bezierCurveTo(c - r * 1.4, c - r * 0.2, c - r * 0.5, c - r * 1.1, c, c - r * 0.35); x.bezierCurveTo(c + r * 0.5, c - r * 1.1, c + r * 1.4, c - r * 0.2, c, c + r * 0.8); }
+  else if (n === 2) x.arc(c, c, r * 0.8, 0, 7);
+  else if (n === 3) { x.moveTo(c, c - r * 0.85); x.lineTo(c + r, c + r * 0.7); x.lineTo(c - r, c + r * 0.7); }
+  else if (n === 4) { x.arc(c, c, r * 0.8, 0.6, 5.7); x.arc(c + r * 0.35, c, r * 0.55, 5.4, 0.9, true); }
+  else { x.moveTo(c, c - r); x.lineTo(c + r * 0.8, c); x.lineTo(c, c + r); x.lineTo(c - r * 0.8, c); }
+  x.closePath(); x.fill();
+}
+
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz', COLS = 13, ROWS = 8, CELL = 128;
 let atlasMat = null;
 const atlasGeos = new Map();
@@ -72,7 +88,7 @@ function atlasBlock(ch, color) {
   atlasMat ||= new THREE.MeshStandardMaterial({ roughness: 0.55, map: canvasTex(COLS * CELL, ROWS * CELL, (x) => {
     for (let i = 0; i < 104; i++) {
       x.save(); x.translate((i % COLS) * CELL, Math.floor(i / COLS) * CELL);
-      drawFace(x, LETTERS[i % 26], PAINT[Math.floor(i / 26)], CELL);
+      drawPicture(x, i % 6, SOFT[Math.floor(i / 26)], CELL);
       x.restore();
     }
   }) });
@@ -203,7 +219,8 @@ export function makeStage(canvas) {
   const wallColor = '#9fc3dd';
   scene.background = new THREE.Color(wallColor);
   scene.fog = new THREE.Fog(wallColor, 22, 115);
-  scene.add(new THREE.HemisphereLight('#fff6e6', '#8a6a48', 1.5));
+  const hemi = new THREE.HemisphereLight('#fff6e6', '#8a6a48', 1.5);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff1d8', 3.4);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -240,7 +257,12 @@ export function makeStage(canvas) {
   paper.wrapS = THREE.RepeatWrapping; paper.repeat.set(24, 1);
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(78, 78, 26, 96, 1, true), new THREE.MeshStandardMaterial({ map: paper, side: THREE.BackSide, roughness: 0.9 }));
   wall.position.y = 13;
-  scene.add(wall);
+  // a ceiling and a skirting board, so it reads as a room and not a silo
+  const ceiling = new THREE.Mesh(new THREE.CircleGeometry(78, 96), new THREE.MeshBasicMaterial({ color: '#efe3cc' }));
+  ceiling.rotation.x = Math.PI / 2; ceiling.position.y = 26;
+  const skirting = new THREE.Mesh(new THREE.CylinderGeometry(77.7, 77.7, 1.6, 96, 1, true), new THREE.MeshStandardMaterial({ color: '#f7f3ea', side: THREE.BackSide, roughness: 0.6 }));
+  skirting.position.y = 0.8;
+  scene.add(wall, ceiling, skirting);
   const sky = canvasTex(256, 256, (x, w, h) => {
     const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#5fb0ea'); g.addColorStop(1, '#d9f0ff');
     x.fillStyle = g; x.fillRect(0, 0, w, h);
@@ -277,7 +299,7 @@ export function makeStage(canvas) {
   const dressing = new THREE.Group();
   scene.add(dressing);
 
-  return { renderer, scene, camera, curve, sun, dressing };
+  return { renderer, scene, camera, curve, sun, hemi, dressing };
 }
 
 
@@ -432,6 +454,9 @@ export function dressWorld(stage, worldId) {
     }
   };
 
+  // each world has its own time of day
+  const light = { rug: ['#fff6e6', 3.4, '#fff1d8'], blocks: ['#f4fbff', 3.6, '#ffffff'], books: ['#ffe2c0', 2.9, '#ffd29a'], toybox: ['#e6e4ff', 3.0, '#ffe7c4'] }[worldId];
+  stage.hemi.color.set(light[0]); stage.sun.intensity = light[1]; stage.sun.color.set(light[2]);
   const T = { rug: [0.2, 0.55, 0.85], blocks: [0.15, 0.4, 0.62, 0.88], books: [0.12, 0.35, 0.6, 0.82], toybox: [0.2, 0.5, 0.8] }[worldId];
   stage.tunnelAts = T;
   if (worldId === 'rug') { crayons(34); balls(8); towers(30, 4); tunnels('books', T); }
