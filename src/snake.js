@@ -265,6 +265,7 @@ export class Boss extends Snake {
     this.onStage = onStage;
     this.dashDist = 0;
     this.baseU = u;
+    this.lane = 1.7;
     this.placeArmour();
     this.addProp(boss.name);
   }
@@ -298,7 +299,7 @@ export class Boss extends Snake {
     this.blocks = [...this.seq].map((ch, i) => {
       const b = makeBlock(ch, PAINT[i % 4], 0.34);
       this.group.add(b);
-      b.userData.seg = 2 + i * 2;
+      b.userData.seg = 4 + Math.round(i * Math.min(2, 13 / (this.seq.length - 1)));
       return b;
     });
     this.perLetter = 1;
@@ -348,7 +349,7 @@ export class Boss extends Snake {
       this.wordIdx++;
       if (this.wordIdx < this.boss.words.length) { this.setSequence(this.boss.words[this.wordIdx]); this.onStage?.('word'); return; }
       this.stage = 2;
-      this.dashDist = (this.baseU - this.game.u) * this.game.curve.length + 4;
+      this.dashDist = (this.baseU - this.game.u) * this.game.curve.length + 1;
       this.dashLeft = [...this.boss.dash];
       this.setSequence(this.dashLeft.shift());
       this.onStage?.('dash');

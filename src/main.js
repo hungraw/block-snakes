@@ -107,7 +107,7 @@ function spawnU(dist) {
 function spawn() {
   if (cur.s === 'boss') {
     const b = WORLDS[cur.w].boss;
-    snake = new Boss(game, b, spawnU(9.5), onBossStage);
+    snake = new Boss(game, b, spawnU(6.5), onBossStage);
     hud.boss(b.name, 'Knock off its blocks');
     const id = WORLDS[cur.w].id;
     loadVoice([...poolIds(`bi_${id}`), ...poolIds('bh'), ...poolIds('bg')]);
@@ -394,7 +394,7 @@ function loop() {
   requestAnimationFrame(loop);
 }
 
-if (import.meta.env.DEV) window.__g = { get snake() { return snake; }, get mode() { return mode; }, get qi() { return qi; }, get spawnAt() { return spawnAt; }, game, renderer };
+if (import.meta.env.DEV) window.__g = { get snake() { return snake; }, get mode() { return mode; }, get qi() { return qi; }, get spawnAt() { return spawnAt; }, game, renderer, camera };
 
 document.fonts.load('64px ABeeZee').finally(() => {
   const s = new URLSearchParams(location.search);
