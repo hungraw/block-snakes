@@ -44,16 +44,23 @@ export function any(pool) {
   return `${pool}_${i}`;
 }
 export const poolIds = (pool) => Array.from({ length: pools[pool] || 0 }, (_, i) => `${pool}_${i}`);
-export const busy = () => !!speaking;
 
-// Plays one clip, cutting off the one before so lines never pile up.
-export function say(id, { after = 0 } = {}) {
-  if (!settings.voice || !id) return Promise.resolve();
+// Plays one clip. A newer line cuts the old one, and a cut line's promise never resolves, so its follow-ups are dropped.
+// Optional lines (opt) only play into silence.
+let ticket = 0;
+export function say(id, { after = 0, opt = false } = {}) {
+  if (!settings.voice || !id || (opt && speaking)) return Promise.resolve();
+  const t = ++ticket;
+  return play(id, after, t);
+}
+function play(id, after, t) {
   const buf = buffers.get(id);
-  // a clip asked for while still loading plays as soon as it arrives
-  if (!buf) return fetchVoice(id).then(() => buffers.get(id) && say(id, { after }));
+  // a clip still loading plays when it arrives, unless another line was asked for meanwhile
+  if (!buf) return fetchVoice(id).then(() => t === ticket && buffers.get(id) ? play(id, after, t) : new Promise(() => {}));
   buses();
-  try { speaking?.stop(); } catch {}
+  const old = speaking;
+  speaking = null;
+  try { old?.stop(); } catch {}
   const s = ctx().createBufferSource();
   s.buffer = buf;
   s.connect(voiceGain);
@@ -61,7 +68,12 @@ export function say(id, { after = 0 } = {}) {
   speaking = s;
   // duck the music under speech
   musicGain.gain.setTargetAtTime(settings.music ? 0.02 : 0, ctx().currentTime, 0.05);
-  return new Promise((res) => (s.onended = () => { if (speaking === s) speaking = null; musicGain.gain.setTargetAtTime(settings.music ? 0.06 : 0, ctx().currentTime, 0.3); res(); }));
+  return new Promise((res) => (s.onended = () => {
+    if (speaking !== s) return;
+    speaking = null;
+    musicGain.gain.setTargetAtTime(settings.music ? 0.06 : 0, ctx().currentTime, 0.3);
+    res();
+  }));
 }
 
 export function tone(f0, f1, dur, type = 'sine', vol = 0.12, delay = 0, dest) {

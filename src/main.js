@@ -3,7 +3,7 @@ import { makeStage, dressWorld, Particles, UP, PAINT, woodMat } from './scene.js
 import { Snake, Boss, makeBlock, glowMat } from './snake.js';
 import { WORLDS, FINGER } from './levels.js';
 import { settings, save } from './settings.js';
-import { unlock, loadVoice, say, any, poolIds, busy, sfx, music } from './audio.js';
+import { unlock, loadVoice, say, any, poolIds, sfx, music } from './audio.js';
 import { makeHud, openMap, openGrown, stopId, unlocked } from './hud.js';
 
 const stage = makeStage(document.querySelector('canvas'));
@@ -117,7 +117,7 @@ function spawn() {
     const item = queue[qi];
     snake = new Snake(game, item, spawnU(11), qi % 2 ? 1 : -1);
     const me = snake;
-    if (started) (Math.random() < 0.35 ? say(any('sn')) : Promise.resolve()).then(() => snake === me && !me.gone && say(itemVoice(item), { after: 0.15 }));
+    if (started) (Math.random() < 0.2 ? say(any('sn'), { opt: true }) : Promise.resolve()).then(() => snake === me && !me.gone && say(itemVoice(item), { after: 0.15 }));
   }
   snake.onGone = onSnakeGone;
   idle = 0;
@@ -148,7 +148,7 @@ function onSnakeGone() {
     finishStop(wrongs <= 2 ? 3 : wrongs <= 6 ? 2 : 1, false);
   } else {
     const r = Math.random();
-    say(r < 0.35 ? any('sg') : r < 0.8 ? any('p') : null);
+    say(r < 0.25 ? any('sg') : r < 0.6 ? any('p') : null, { opt: true });
     spawnAt = performance.now() + 900;
   }
   hud.setNext(null);
@@ -215,7 +215,7 @@ function fire(k) {
     target.hit();
     flash(at);
     freeze = reduced ? 0 : 0.06; shake = Math.max(shake, 0.12);
-    if (!target.gone && !busy() && Math.random() < 0.3) say(any(cur.s === 'boss' ? 'bh' : 'sh'));
+    if (!target.gone && Math.random() < 0.12) say(any(cur.s === 'boss' ? 'bh' : 'sh'), { opt: true });
     if (!target.gone && target === snake) hud.setNext(snake.next());
   };
   recoil = 1;
@@ -277,11 +277,11 @@ function handleKey(k) {
       sfx.whistle(0.4);
       const p = new THREE.Vector3(0, -0.15, -1.6).applyMatrix4(camera.matrixWorld);
       game.particles.burst(p, { count: 14, geo: puffGeo, mats: comboMats, speed: 1.2, up: 1.8, gravity: -0.3, life: 1.4, size: 1.4 });
-      if (combo % 24 === 0) say('combo');
+      if (combo % 24 === 0) say('combo', { opt: true });
     }
-    if (combo === 5) say('row_0');
-    else if (combo === 10) say('row_2');
-    else if (combo === 16) say('row_1');
+    if (combo === 5) say('row_0', { opt: true });
+    else if (combo === 10) say('row_2', { opt: true });
+    else if (combo === 16) say('row_1', { opt: true });
     hud.setNext(snake.done ? null : snake.next());
   } else {
     hud.press(k, false);
@@ -289,7 +289,7 @@ function handleKey(k) {
     sfx.wrong();
     document.body.classList.remove('nudge'); void document.body.offsetWidth; document.body.classList.add('nudge');
     wrongs++; missRow++; combo = 0;
-    if (missRow === 1 && !busy() && Math.random() < 0.6) say(any('sm'));
+    if (missRow === 1 && Math.random() < 0.5) say(any('sm'), { opt: true });
     if (missRow >= 2) {
       hud.help(true);
       const now = performance.now();

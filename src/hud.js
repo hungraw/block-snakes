@@ -15,23 +15,18 @@ export function makeHud({ onKeyTap }) {
   });
   const keyEl = (k) => keysEl.querySelector(`.key[data-k="${CSS.escape(k)}"]`);
 
-  // Finger guide: soft fingertip shapes resting on the home keys; the one to use moves onto its key and turns red.
-  const HOME = ['a', 's', 'd', 'f', 'j', 'k', 'l', ';', ' '];
+  // Finger guide: one fingertip outline pokes up into the bottom of the key to press, leaving its letter clear.
   const ghost = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   ghost.classList.add('ghost');
   ghost.setAttribute('aria-hidden', 'true');
   keysEl.append(ghost);
   let guideK = null;
   function drawGuide() {
-    const R = keysEl.getBoundingClientRect();
+    if (guideK == null) { ghost.innerHTML = ''; return; }
+    const R = keysEl.getBoundingClientRect(), r = keyEl(guideK).getBoundingClientRect();
     ghost.setAttribute('viewBox', `0 0 ${R.width} ${R.height}`);
-    const f = guideK == null ? -1 : FINGER[guideK];
-    ghost.innerHTML = HOME.map((h, i) => {
-      const r = keyEl(i === f ? guideK : h).getBoundingClientRect();
-      const w = Math.min(r.width, r.height) * 0.36, x = r.left - R.left + r.width / 2, y = r.top - R.top + r.height * 0.42;
-      const len = i === 8 ? w * 1.6 : w * 2.6;
-      return `<path class="tip${i === f ? ' go' : ''}" d="M${x - w} ${y + len} V${y} A${w} ${w} 0 0 1 ${x + w} ${y} V${y + len} Z"/>`;
-    }).join('');
+    const w = Math.min(r.width, r.height) * 0.3, x = r.left - R.left + r.width / 2, y = r.bottom - R.top + w * 0.15;
+    ghost.innerHTML = `<path class="tip go" d="M${x - w} ${y + w * 1.6} V${y} A${w} ${w} 0 0 1 ${x + w} ${y} V${y + w * 1.6}"/>`;
   }
   addEventListener('resize', () => drawGuide());
 
