@@ -11,8 +11,8 @@ mkdirSync(OUT, { recursive: true });
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 export const lines = {};
-// a, e and y alone get misread (as 'ah', 'yeah'), so they are named in full
-for (const k of 'abcdefghijklmnopqrstuvwxyz') lines[`l_${k}`] = 'aey'.includes(k) ? `Letter ${k.toUpperCase()}.` : 'nk'.includes(k) ? `${k.toUpperCase()}!` : `${k.toUpperCase()}.`;
+// a, e, g and y alone get misread (as 'ah', 'yeah'), so they are named in full
+for (const k of 'abcdefghijklmnopqrstuvwxyz') lines[`l_${k}`] = 'aegy'.includes(k) ? `Letter ${k.toUpperCase()}.` : 'nk'.includes(k) ? `${k.toUpperCase()}!` : `${k.toUpperCase()}.`;
 const words = new Set();
 for (const w of WORLDS) {
   for (const s of w.stops) s.items.filter((x) => x.length > 1).forEach((x) => words.add(x));

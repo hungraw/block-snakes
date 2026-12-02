@@ -22,9 +22,11 @@ export function unlock() {
   return ctx().resume();
 }
 
+// bump when clips are remade, so browsers drop their cached copies
+const VOICE_V = 2;
 const loading = new Map();
 function fetchVoice(id) {
-  if (!loading.has(id)) loading.set(id, fetch(`/voice/${id}.mp3`).then((r) => r.arrayBuffer()).then((b) => ctx().decodeAudioData(b))
+  if (!loading.has(id)) loading.set(id, fetch(`/voice/${id}.mp3?v=${VOICE_V}`).then((r) => r.arrayBuffer()).then((b) => ctx().decodeAudioData(b))
     .then((buf) => buffers.set(id, buf), () => loading.delete(id)));
   return loading.get(id);
 }
