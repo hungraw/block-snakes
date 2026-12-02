@@ -198,7 +198,7 @@ export class Snake {
     // a boss's words sit in front of its chin, since above its big head they would run off the top of the screen
     if (this.stage >= 1) this.label.position.set(0, p.y - (this.stage === 1 ? 0.42 : 0.15), p.z + 0.7);
     else this.label.position.set(0, p.y + 1.05 + (this.k > 1 ? 0.3 : 0), p.z);
-    this.label.scale.setScalar(this.stage === 2 ? 0.55 : this.stage === 1 ? 0.6 : 1);
+    this.label.scale.setScalar(this.stage === 2 ? 0.55 : this.stage === 1 ? (innerHeight > innerWidth ? 0.9 : 0.6) : 1);
     this.tickBlocks(t);
   }
 
