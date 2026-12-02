@@ -169,10 +169,15 @@ export function besideRail(curve, minOff, maxOff) {
   return p;
 }
 
+// the track pieces all sample the same points, so they are worked out once
+const frames = new WeakMap();
+const trackFrames = (curve, M) => frames.get(curve) || frames.set(curve, Array.from({ length: M + 1 }, (_, i) => curve.frame(i / M))).get(curve);
+
 function ribbon(curve, half, y, mat, offset = 0, M = 1600) {
   const pos = [], uvs = [], idx = [];
+  const fs = trackFrames(curve, M);
   for (let i = 0; i <= M; i++) {
-    const f = curve.frame(i / M);
+    const f = fs[i];
     for (const sx of [-1, 1]) {
       const p = f.p.clone().addScaledVector(f.side, offset + sx * half);
       pos.push(p.x, p.y + y, p.z); uvs.push(sx < 0 ? 0 : 1, (i / M) * curve.length * 0.5);
@@ -190,8 +195,9 @@ function ribbon(curve, half, y, mat, offset = 0, M = 1600) {
 
 function trackSide(curve, sx, mat, M = 1600) {
   const pos = [], idx = [];
+  const fs = trackFrames(curve, M);
   for (let i = 0; i <= M; i++) {
-    const f = curve.frame(i / M);
+    const f = fs[i];
     const p = f.p.clone().addScaledVector(f.side, sx * 0.5);
     pos.push(p.x, p.y - 0.02, p.z, p.x, p.y + 0.14, p.z);
     if (i < M) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }

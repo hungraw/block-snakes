@@ -3,8 +3,10 @@ import { settings } from './settings.js';
 import pools from './pools.json';
 import lines from '../public/voice/lines.json';
 
-let ac = null;
-const ctx = () => (ac ||= new AudioContext());
+let ac = null, gotCtx;
+// clips download early but decode only once something has made the audio context (a key press, usually)
+const hasCtx = new Promise((r) => (gotCtx = r));
+const ctx = () => ac || (gotCtx(), (ac = new AudioContext()));
 const buffers = new Map();
 let voiceGain = null, sfxGain = null, musicGain = null;
 let speaking = null;
@@ -26,14 +28,17 @@ export function unlock() {
 const VOICE_V = 2;
 const loading = new Map();
 function fetchVoice(id) {
-  if (!loading.has(id)) loading.set(id, fetch(`/voice/${id}.mp3?v=${VOICE_V}`).then((r) => r.arrayBuffer()).then((b) => ctx().decodeAudioData(b))
+  if (!loading.has(id)) loading.set(id, fetch(`/voice/${id}.mp3?v=${VOICE_V}`).then((r) => r.arrayBuffer()).then((b) => hasCtx.then(() => ctx().decodeAudioData(b)))
     .then((buf) => buffers.set(id, buf), () => loading.delete(id)));
   return loading.get(id);
 }
 
+// preloading waits for the first drawn frame, so audio setup never delays it; a line asked for sooner fetches itself
+let voiceReady;
+const idle = new Promise((r) => (voiceReady = r));
+export const afterFirstFrame = () => setTimeout(voiceReady, 0);
 export function loadVoice(ids) {
-  buses();
-  return Promise.all(ids.map(fetchVoice));
+  return idle.then(() => Promise.all(ids.map(fetchVoice)));
 }
 
 // A random clip from a pool such as 'p' (praise), never the same one twice in a row.
@@ -57,11 +62,11 @@ export function say(id, { after = 0, opt = false } = {}) {
   return play(id, after, t);
 }
 function play(id, after, t) {
+  buses();
   const buf = buffers.get(id);
   // a clip still loading plays when it arrives, unless another line was asked for meanwhile
   // a missing clip is skipped so the lines after it still play
   if (!buf) return fetchVoice(id).then(() => t !== ticket ? new Promise(() => {}) : buffers.get(id) ? play(id, after, t) : undefined);
-  buses();
   const old = speaking;
   speaking = null;
   try { old?.stop(); } catch {}

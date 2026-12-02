@@ -4,7 +4,7 @@ import { makeStage, dressWorld, Particles, UP, PAINT, woodMat } from './scene.js
 import { Snake, Boss, makeBlock, glowMat } from './snake.js';
 import { WORLDS, FINGER } from './levels.js';
 import { settings, save } from './settings.js';
-import { unlock, loadVoice, say, any, poolIds, sfx, music } from './audio.js';
+import { unlock, loadVoice, say, any, poolIds, sfx, music, afterFirstFrame } from './audio.js';
 import { makeHud, openMap, openGrown, stopId, unlocked } from './hud.js';
 
 const stage = makeStage(document.querySelector('canvas'));
@@ -471,5 +471,5 @@ document.fonts.load('64px ABeeZee').finally(() => {
   startStop(first.w, first.s);
   if (import.meta.env.DEV && (s.has('og') || s.has('autoplay'))) start();
   // shaders compile in parallel off the main thread, so the first frame does not freeze the page
-  renderer.compileAsync(scene, camera).catch(() => {}).finally(() => requestAnimationFrame(loop));
+  renderer.compileAsync(scene, camera).catch(() => {}).finally(() => requestAnimationFrame(() => { loop(); afterFirstFrame(); }));
 });
