@@ -138,7 +138,8 @@ export function openGrown(onChange) {
   el.querySelector('.opts').onclick = (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.hasAttribute('data-reset')) { settings.progress = {}; save(); onChange('reset'); draw(); return; }
+    if (b.hasAttribute('data-reset')) {
+      if (!confirm('Start again from the first stop? All stars will be cleared.')) return; settings.progress = {}; save(); onChange('reset'); draw(); return; }
     settings[b.dataset.k] = JSON.parse(b.dataset.v);
     save(); draw(); onChange(b.dataset.k);
   };

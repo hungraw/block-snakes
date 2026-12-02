@@ -44,7 +44,8 @@ const shots = [], flashes = [];
 const puffGeo = new THREE.SphereGeometry(0.06, 10, 8);
 const comboMats = PAINT.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 }));
 
-const hud = makeHud({ onKeyTap: (k) => handleKey(k) });
+const panelOpen = () => !document.querySelector('.panel.map').hidden || !document.querySelector('.panel.grown').hidden;
+const hud = makeHud({ onKeyTap: (k) => !panelOpen() && handleKey(k) });
 
 // --- run state
 let cur = { w: 0, s: 0 };
@@ -330,9 +331,11 @@ addEventListener('keydown', (e) => {
   if (e.key === 'Enter') e.preventDefault();
   if (e.key === 'Enter' && (!started || held)) { unlock(); start(); return; }
   if (e.key === 'Enter' && mode === 'done') { e.preventDefault(); goOn(); return; }
-  if (e.key.length !== 1) return;
+  // other alphabets type by key position, as on an English keyboard
+  const k = /^[a-z ]$/i.test(e.key) || !/^Key[A-Z]$/.test(e.code) ? e.key : e.code[3];
+  if (k.length !== 1) return;
   e.preventDefault();
-  handleKey(e.key.toLowerCase());
+  handleKey(k.toLowerCase());
 });
 document.querySelector('.card.done').addEventListener('click', goOn);
 document.querySelector('.card.start').addEventListener('click', () => { unlock(); start(); });
@@ -359,7 +362,7 @@ function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   // keep the snake in view on narrow screens
-  camera.fov = camera.aspect < 1 ? Math.min(100, 2 * Math.atan(Math.tan(Math.PI / 6) / camera.aspect) * 180 / Math.PI) : 60;
+  camera.fov = camera.aspect < 1 ? Math.min(115, 2 * Math.atan(Math.tan(0.6) / camera.aspect) * 180 / Math.PI) : 60;
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
@@ -384,13 +387,16 @@ function loop() {
   lamp.material.emissiveIntensity = 0.8 + Math.min(combo, 12) * 0.3;
   const t = clock.elapsedTime;
   // a snake waits until the train is through any tunnel just ahead, so it is never shot through a wall
-  const tunnelAhead = stage.tunnelAts?.some((a) => { const d = curve.ahead(a, game.u); return d < 15.5 || d > curve.length - 3.5; });
+  // likewise it waits until the train has crossed the bridge, rather than spawning far beyond it
+  const tunnelAhead = curve.frame(game.u + 15 / curve.length).p.y > 0.05 || curve.frame(game.u).p.y > 0.05 || stage.tunnelAts?.some((a) => { const d = curve.ahead(a, game.u); return d < 15.5 || d > curve.length - 3.5; });
   if (mode === 'play' && !paused && !tunnelAhead && (!snake || snake.gone) && performance.now() > spawnAt) spawn();
 
   const ahead = snake && !snake.gone ? curve.ahead(snake.u, game.u) : Infinity;
   const base = settings.speed === 'gentle' ? 3.2 : 4;
   // the train keeps rolling slowly and the snake slithers along beside it, except near a tunnel or the bridge
   let want = mode === 'done' ? base * 0.6 : base;
+  // no snake while crossing the bridge or a tunnel, so the train hurries through
+  if (mode === 'play' && !paused && tunnelAhead && (!snake || snake.gone)) want = base * 1.8;
   if (snake && !snake.gone && mode === 'play') {
     // a boss is met at a stop, but one spawned past the bridge is driven up to first
     if (cur.s === 'boss') want = snake.stage === 2 || ahead < 6.5 ? 0 : ahead > 14 ? base * 2.5 : base;
@@ -409,7 +415,7 @@ function loop() {
   if (shake > 0) { shake = Math.max(0, shake - dt); camera.position.x += Math.sin(t * 70) * shake * 0.08; }
   const fa = curve.frame(game.u + 9 / curve.length);
   look.copy(fa.p).addScaledVector(UP, 0.5);
-  if (snake && !snake.gone) look.lerp(snake.head.getWorldPosition(tmp), 0.4);
+  if (snake && !snake.gone) look.lerp(snake.stage === 2 && !snake.done ? snake.targetPoint() : snake.head.getWorldPosition(tmp), snake.stage === 2 ? 0.6 : 0.4);
   if (lookSm.lengthSq() === 0) lookSm.copy(look);
   lookSm.lerp(look, Math.min(1, dt * 3));
   camera.lookAt(lookSm);

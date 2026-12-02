@@ -393,7 +393,9 @@ export function dressWorld(stage, worldId) {
 
   const shelves = (n) => {
     for (let i = 0; i < n; i++) {
-      const base = besideRail(curve, 3, 13);
+      // rows run along the track, set back so they never cross it or hide a snake
+      const f = curve.frame(Math.random()), sd = Math.random() < 0.5 ? -1 : 1;
+      const base = f.p.addScaledVector(f.side, sd * rand(5, 13)); base.y = 0;
       const row = new THREE.Group();
       const count = Math.floor(rand(4, 9));
       let x = 0;
@@ -406,14 +408,14 @@ export function dressWorld(stage, worldId) {
         x += w + 0.02;
         row.add(b);
       }
-      row.position.copy(base); row.rotation.y = rand(0, 6);
+      row.position.copy(base); row.rotation.y = Math.atan2(f.t.x, f.t.z) - Math.PI / 2;
       add(row);
     }
   };
 
   const toys = (n) => {
     for (let i = 0; i < n; i++) {
-      const p = besideRail(curve, 2.5, 13);
+      const p = besideRail(curve, 4, 13);
       const kind = i % 3;
       const g = new THREE.Group();
       if (kind === 0) { // drum
