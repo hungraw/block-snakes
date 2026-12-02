@@ -39,6 +39,12 @@ a { color: var(--blue); text-underline-offset: 3px; }
 /* bottom deck: hint, hands and keyboard */
 .hud { position: fixed; left: 0; right: 0; bottom: 0; display: grid; justify-items: center; gap: 10px; padding: 0 12px 16px; pointer-events: none; }
 .hint { visibility: hidden; font-size: clamp(17px, 2vw, 22px); background: var(--cream); padding: 7px 18px; border-radius: 999px; box-shadow: var(--shadow); }
+.say { min-height: 1.4em; font-size: clamp(20px, 2.4vw, 28px); padding: 4px 16px; border-radius: 12px; background: rgb(58 36 16 / 0.72); color: #fff8ea; opacity: 0; transform: translateY(6px); transition: opacity 0.2s, transform 0.2s; }
+.say.on { opacity: 1; transform: none; }
+.say:empty { visibility: hidden; }
+.say[data-who=snake] { background: rgb(40 110 70 / 0.85); }
+.say[data-who=boss] { background: rgb(150 40 30 / 0.85); }
+.say.letter { font-size: clamp(30px, 3.6vw, 42px); padding: 0 22px; }
 .hint b { font-size: 1.3em; color: var(--red); }
 .deck { display: flex; align-items: flex-end; gap: 4px; pointer-events: auto; }
 .keys { display: grid; gap: 6px; padding: 12px; border-radius: 20px; background: linear-gradient(#e7c38c, #d6a96b); box-shadow: var(--shadow), inset 0 2px 0 rgb(255 255 255 / 0.35); }
@@ -122,6 +128,7 @@ body.nudge .keys { animation: oops 0.3s ease-out; }
   .key { width: calc((100vw - 64px) / 10.6); font-size: 16px; border-radius: 6px; }
   .key.space { width: 50vw; height: calc((100vw - 64px) / 10.6); }
   .hint { font-size: 15px; }
+  .say { font-size: 18px; }
   .card { padding: 26px 22px 22px; }
   .card h2 { font-size: 32px; }
 }

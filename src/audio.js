@@ -1,6 +1,7 @@
 // Sound effects are synthesised; the voice is pre-recorded clips in /voice.
 import { settings } from './settings.js';
 import pools from './pools.json';
+import lines from '../public/voice/lines.json';
 
 let ac = null;
 const ctx = () => (ac ||= new AudioContext());
@@ -66,14 +67,32 @@ function play(id, after, t) {
   s.connect(voiceGain);
   s.start(ctx().currentTime + after);
   speaking = s;
+  caption(id, after);
   // duck the music under speech
   musicGain.gain.setTargetAtTime(settings.music ? 0.02 : 0, ctx().currentTime, 0.05);
   return new Promise((res) => (s.onended = () => {
     if (speaking !== s) return;
     speaking = null;
+    caption(null);
     musicGain.gain.setTargetAtTime(settings.music ? 0.06 : 0, ctx().currentTime, 0.3);
     res();
   }));
+}
+
+// Each spoken line shows as a caption, tinted by who says it.
+const capEl = document.querySelector('.say');
+let capTimer;
+function caption(id, after = 0) {
+  clearTimeout(capTimer);
+  if (!id) { capTimer = setTimeout(() => capEl.classList.remove('on'), 600); return; }
+  const l = id.match(/^l_(.)$/);
+  const text = l ? (settings.capitals ? l[1].toUpperCase() : l[1]) : lines[id] || '';
+  capTimer = setTimeout(() => {
+    capEl.textContent = text;
+    capEl.dataset.who = /^(sn|sh|sm|sg|sy)_/.test(id) ? 'snake' : /^(bi|bh|bg)_/.test(id) ? 'boss' : '';
+    capEl.classList.toggle('letter', !!l);
+    capEl.classList.add('on');
+  }, after * 1000);
 }
 
 export function tone(f0, f1, dur, type = 'sine', vol = 0.12, delay = 0, dest) {

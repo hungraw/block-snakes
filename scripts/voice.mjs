@@ -3,7 +3,7 @@
 // Usage: node scripts/voice.mjs [--dry]
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { WORLDS, LETTER_SAY, FINGER_NAME } from '../src/levels.js';
+import { WORLDS, FINGER_NAME } from '../src/levels.js';
 
 const VOICE = 'cgSgspJ2msm6clMCkdW9'; // Jessica: playful, bright, warm
 const OUT = new URL('../public/voice/', import.meta.url);
@@ -11,7 +11,8 @@ mkdirSync(OUT, { recursive: true });
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 export const lines = {};
-for (const [k, say] of Object.entries(LETTER_SAY)) lines[`l_${k}`] = `${cap(say)}.`;
+// a, e and y alone get misread (as 'ah', 'yeah'), so they are named in full
+for (const k of 'abcdefghijklmnopqrstuvwxyz') lines[`l_${k}`] = 'aey'.includes(k) ? `Letter ${k.toUpperCase()}.` : 'nk'.includes(k) ? `${k.toUpperCase()}!` : `${k.toUpperCase()}.`;
 const words = new Set();
 for (const w of WORLDS) {
   for (const s of w.stops) s.items.filter((x) => x.length > 1).forEach((x) => words.add(x));
