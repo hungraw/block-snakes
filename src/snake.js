@@ -195,10 +195,10 @@ export class Snake {
     hd.tongue.scale.z = this.hiss > 0.1 ? 1 + Math.sin(t * 30) * 0.4 : (Math.sin(t * 2.3) > 0.85 ? 1 : 0.01);
     hd.pupils.forEach((pp) => { pp.position.y = 0.1 - this.flinch * 0.03; });
 
-    // in the dash the boss is right in front of the train, so its word sits low enough to stay on screen
-    if (this.stage === 2) this.label.position.set(0, p.y - 0.15, p.z + 0.7);
+    // a boss's words sit in front of its chin, since above its big head they would run off the top of the screen
+    if (this.stage >= 1) this.label.position.set(0, p.y - (this.stage === 1 ? 0.42 : 0.15), p.z + 0.7);
     else this.label.position.set(0, p.y + 1.05 + (this.k > 1 ? 0.3 : 0), p.z);
-    this.label.scale.setScalar(this.stage === 2 ? 0.55 : 1);
+    this.label.scale.setScalar(this.stage === 2 ? 0.55 : this.stage === 1 ? 0.6 : 1);
     this.tickBlocks(t);
   }
 
