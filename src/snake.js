@@ -5,6 +5,10 @@ import { sfx } from './audio.js';
 
 const beadGeo = new THREE.SphereGeometry(1, 20, 14).scale(1, 1, 0.8);
 const paintMats = PAINT.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.3 }));
+// bosses are big and face away from the sun, so their paint glows a little to stay bright
+const bossMats = PAINT.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.3, emissive: c, emissiveIntensity: 0.35 }));
+const bossWood = woodMat.clone();
+Object.assign(bossWood, { emissive: new THREE.Color('#fff'), emissiveMap: woodMat.map, emissiveIntensity: 0.3 });
 const white = new THREE.MeshStandardMaterial({ color: '#fdfaf2', roughness: 0.4 });
 const black = new THREE.MeshStandardMaterial({ color: '#151515', roughness: 0.3 });
 const crownMat = new THREE.MeshStandardMaterial({ color: '#f2b029', roughness: 0.25, metalness: 0.5, side: THREE.DoubleSide });
@@ -102,12 +106,12 @@ export class Snake {
     this.segs = [];
     const offset = Math.floor(rand(0, 4));
     for (let k = 0; k < this.n; k++) {
-      const m = new THREE.Mesh(beadGeo, k % 2 ? woodMat : paintMats[((k >> 1) + offset) % 4]);
+      const m = new THREE.Mesh(beadGeo, k % 2 ? (angry ? bossWood : woodMat) : (angry ? bossMats : paintMats)[((k >> 1) + offset) % 4]);
       m.castShadow = true;
       this.group.add(m);
       this.segs.push(m);
     }
-    this.head = makeHead(paintMats[(offset + 2) % 4], angry);
+    this.head = makeHead((angry ? bossMats : paintMats)[(offset + 2) % 4], angry);
     this.head.traverse((o) => (o.castShadow = true));
     this.group.add(this.head);
     this.group.scale.setScalar(0.01);
