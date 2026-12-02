@@ -72,6 +72,7 @@ body.help .ghost, body.guide-on .ghost { opacity: 1; }
 
 /* cards and panels */
 .card, .panel { position: fixed; left: 50%; top: 50%; translate: -50% -50%; background: var(--cream); border-radius: 26px; box-shadow: 0 24px 60px rgb(58 36 16 / 0.35); }
+.card.start { z-index: 2; }
 .card { padding: 34px 48px 30px; text-align: center; min-width: min(420px, 90vw); }
 .card h2 { margin: 0 0 20px; font-size: 44px; font-weight: 400; }
 .done-stars { display: flex; justify-content: center; gap: 12px; }
@@ -136,3 +137,9 @@ body.nudge .keys { animation: oops 0.3s ease-out; }
 /* share image pose (dev only) */
 body.og .top, body.og .hud, body.og .boss-bar { display: none !important; }
 .flyhead { position: fixed; left: 0; top: 0; z-index: 5; pointer-events: none; }
+
+/* landscape phones: a smaller keyboard so the snake is not hidden behind it */
+@media (max-height: 480px) and (orientation: landscape) {
+  .deck { zoom: 0.62; }
+  .hint { font-size: 14px; padding: 4px 12px; }
+}

@@ -125,7 +125,8 @@ export class Snake {
     this.seqId = (this.seqId || 0) + 1;
     this.typed = 0;
     this.pending = 0;
-    const s = Math.min(seq.length === 1 ? 0.62 : 0.5, 4.4 / seq.length);
+    // a big boss is scaled up, so its words are capped narrower to stay on a phone screen
+    const s = Math.min(seq.length === 1 ? 0.62 : 0.5, 4.4 / Math.max(1, this.k * 0.9) / seq.length);
     this.blockSize = s;
     this.blocks = [...seq].map((ch, i) => {
       const b = makeBlock(ch, ch === ' ' ? '#8d6236' : PAINT[i % 4], s);

@@ -274,10 +274,10 @@ export function dressRoom(stage, worldId) {
         const cow = new THREE.Group();
         cow.add(at(box(0.8, 0.5, 0.4, white), 0, 0.55, 0), at(box(0.3, 0.3, 0.3, white), 0.5, 0.75, 0), at(box(0.3, 0.2, 0.42, black), -0.1, 0.65, 0));
         for (const [x, z] of [[-0.3, -0.15], [0.3, -0.15], [-0.3, 0.15], [0.3, 0.15]]) cow.add(at(box(0.1, 0.3, 0.1, white), x, 0.15, z));
-        cow.position.set(rand(-4, -1.8), 0, rand(-5, 5)); cow.rotation.y = rand(0, 6); g.add(cow);
+        cow.position.set(rand(2.2, 4.5), 0, rand(-5, 5)); cow.rotation.y = rand(0, 6); g.add(cow);
       }
-      for (let i = 0; i < 12; i++) g.add(at(box(0.15, 0.7, 0.15, woodMat), -5, 0.35, -6 + i * 1.1));
-      g.add(at(box(0.1, 0.12, 12.2, woodMat), -5, 0.55, 0));
+      for (let i = 0; i < 12; i++) g.add(at(box(0.15, 0.7, 0.15, woodMat), 5.5, 0.35, -6 + i * 1.1));
+      g.add(at(box(0.1, 0.12, 12.2, woodMat), 5.5, 0.55, 0));
       return g;
     },
     castle: () => {
@@ -293,7 +293,7 @@ export function dressRoom(stage, worldId) {
     },
     city: () => {
       const g = new THREE.Group(), cols = ['#e8c46e', '#7a9fcf', '#d9796c', '#79b083', '#f7f3ea'];
-      for (let i = 0; i < 36; i++) { const h = rand(1, 4), w = rand(0.8, 1.6); g.add(at(box(w, h, w, std(cols[i % 5], { roughness: 0.5 })), -(i % 3) * 2.2 - rand(0, 0.6), h / 2, -12 + Math.floor(i / 3) * 2 + rand(-0.3, 0.3))); }
+      for (let i = 0; i < 36; i++) { const h = rand(1, 4), w = rand(0.8, 1.6); g.add(at(box(w, h, w, std(cols[i % 5], { roughness: 0.5 })), (i % 3) * 2.2 + rand(0, 0.6), h / 2, -12 + Math.floor(i / 3) * 2 + rand(-0.3, 0.3))); }
       return g;
     },
     marbles: () => {
@@ -323,7 +323,9 @@ export function dressRoom(stage, worldId) {
       const a2 = box(0.2, 3, 0.2, m); a2.position.set(-0.3, 4.6, 0); a2.rotation.z = 1.0; g.add(a2);
       const sh = new THREE.Mesh(new THREE.ConeGeometry(1.5, 1.8, 20, 1, true), std('#2f6fc0', { side: THREE.DoubleSide })); sh.position.set(-1.8, 4.6, 0); sh.rotation.z = 0.6; g.add(sh);
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 8), new THREE.MeshBasicMaterial({ color: '#fff1c0' })); bulb.position.set(-2.1, 4.0, 0); g.add(bulb);
-      const light = new THREE.PointLight('#ffcf7a', 25, 14); light.position.set(-2.4, 3.4, 0); g.add(light);
+      // a painted pool of light on the floor instead of a real light, which would recompile every material
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(3, 32), new THREE.MeshBasicMaterial({ map: canvasTex(128, 128, (x, w) => { const r = x.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); r.addColorStop(0, 'rgba(255,214,140,0.55)'); r.addColorStop(1, 'rgba(255,214,140,0)'); x.fillStyle = r; x.fillRect(0, 0, w, w); }), transparent: true, depthWrite: false }));
+      pool.rotation.x = -Math.PI / 2; pool.position.set(-2.6, 0.03, 0); g.add(pool);
       return g;
     },
     bookstairs: () => {
@@ -344,7 +346,7 @@ export function dressRoom(stage, worldId) {
       const g = new THREE.Group(), m = std('#d8392b', { roughness: 0.4 });
       g.add(at(box(4, 3, 6, m), 0, 1.5, 0));
       const lid = new THREE.Group(); lid.add(at(box(4, 0.3, 6, std('#f2b029')), -2, 0, 0)); lid.position.set(2, 3, 0); lid.rotation.z = 1.2; g.add(lid);
-      for (let i = 0; i < 3; i++) g.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.7, 18, 12), std(PAINT[i + 1], { roughness: 0.3 })), -2.8 - i * 0.9, 0.7, -1.5 + i * 1.4));
+      for (let i = 0; i < 3; i++) g.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.7, 18, 12), std(PAINT[i + 1], { roughness: 0.3 })), -2.6 - i * 0.4, 0.7, -1.5 + i * 1.4));
       return g;
     },
     tent: () => {
@@ -368,7 +370,7 @@ export function dressRoom(stage, worldId) {
     rug: [['table', 0.0, 0, 0, '#e86f51'], ['crayons', 0.1, 5, 0], ['dollhouse', 0.325, 6, 0, '#f6c9c0'], ['farm', 0.65, 5, 1]],
     blocks: [['castle', 0.235, 6, 0], ['table', 0.44, 0, 0, '#2f6fc0'], ['city', 0.65, 5, 1], ['marbles', 0.035, 5, 1]],
     books: [['picturebook', 0.23, 6, 0], ['desklamp', 0.44, 5, 1], ['bookstairs', 0.65, 4, 1], ['globe', 0.025, 6, 0]],
-    toybox: [['toychest', 0.92, 6, 0], ['dollhouse', 0.09, 6, 0, '#c8bfe8'], ['tent', 0.34, 6, 1], ['horse', 0.655, 5, 1]],
+    toybox: [['toychest', 0.92, 7, 0], ['dollhouse', 0.09, 6, 0, '#c8bfe8'], ['tent', 0.34, 6, 1], ['horse', 0.655, 5, 1]],
   }[worldId];
   for (const [kind, u, off, inside, arg] of scenes) place(kind, L[kind](arg), u, off, inside);
   bake(still); live.add(still);

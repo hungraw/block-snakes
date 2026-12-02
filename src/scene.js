@@ -283,6 +283,8 @@ export function makeStage(canvas) {
 }
 
 
+let ballTex;
+
 // Each world dresses the same room differently.
 export function dressWorld(stage, worldId) {
   const { dressing, curve } = stage;
@@ -303,8 +305,10 @@ export function dressWorld(stage, worldId) {
 
   const towers = (count, maxH) => {
     for (let t = 0; t < count; t++) {
-      const base = besideRail(curve, 3.2, 15);
-      const hgt = Math.floor(rand(1, maxH));
+      const f = curve.frame(Math.random()), off = rand(3.2, 15);
+      const base = f.p.addScaledVector(f.side, Math.random() < 0.5 ? -off : off);
+      // towers near the track stay low so they never hide a snake
+      const hgt = Math.floor(rand(1, off < 5 ? 2 : off < 8 ? 3.5 : maxH));
       const s = rand(0.7, 1.2);
       for (let k = 0; k < hgt; k++) {
         const b = atlasBlock(pick(LETTERS), PAINT[(k + t) % 4]);
@@ -333,7 +337,7 @@ export function dressWorld(stage, worldId) {
   };
 
   const balls = (n) => {
-    const ballTex = canvasTex(256, 128, (x, w, h) => PAINT.forEach((c, i) => { x.fillStyle = c; x.fillRect((i * w) / 4, 0, w / 4, h); }));
+    ballTex ||= canvasTex(256, 128, (x, w, h) => PAINT.forEach((c, i) => { x.fillStyle = c; x.fillRect((i * w) / 4, 0, w / 4, h); }));
     for (let i = 0; i < n; i++) {
       const r = rand(0.8, 1.6);
       const b = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 20), new THREE.MeshStandardMaterial({ map: ballTex, roughness: 0.3 }));
