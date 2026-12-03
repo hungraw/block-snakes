@@ -386,11 +386,13 @@ export function dressWorld(stage, worldId) {
           const card = new THREE.MeshStandardMaterial({ color: '#c79a62', roughness: 0.9 });
           const box = new THREE.Mesh(new THREE.BoxGeometry(3, 2.6, 1.9), card);
           box.position.set(0, 1.3, k * 1.9);
-          // hollow it with an inner dark box so the train passes through a doorway
-          const hole = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.05, 1.95), new THREE.MeshStandardMaterial({ color: '#4a3420', side: THREE.BackSide }));
+          // the inner walls glow a little, as no sun reaches them; both ends stay open
+          const open = new THREE.MeshBasicMaterial({ visible: false });
+          const inside = new THREE.MeshStandardMaterial({ color: '#c79a62', emissive: '#a8763f', emissiveIntensity: 0.55, roughness: 0.9, side: THREE.BackSide });
+          const hole = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.05, 1.9), [inside, inside, inside, open, open, open]);
           hole.position.set(0, 1.02, k * 1.9);
           tun.add(box, hole);
-          box.material = [card, card, card, card, new THREE.MeshBasicMaterial({ visible: false }), new THREE.MeshBasicMaterial({ visible: false })];
+          box.material = [card, card, card, card, open, open];
         }
       }
       tun.position.copy(f.p); tun.position.y = 0; tun.rotation.y = yaw;
