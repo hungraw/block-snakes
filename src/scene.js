@@ -383,16 +383,18 @@ export function dressWorld(stage, worldId) {
           roof.position.set(0, 2.55, k * 0.82);
           tun.add(roof);
         } else {
+          if (k) continue;
+          // three solid slabs; the inner faces glow a little, as no sun reaches them
           const card = new THREE.MeshStandardMaterial({ color: '#c79a62', roughness: 0.9 });
-          const box = new THREE.Mesh(new THREE.BoxGeometry(3, 2.6, 1.9), card);
-          box.position.set(0, 1.3, k * 1.9);
-          // the inner walls glow a little, as no sun reaches them; both ends stay open
-          const open = new THREE.MeshBasicMaterial({ visible: false });
-          const inside = new THREE.MeshStandardMaterial({ color: '#c79a62', emissive: '#a8763f', emissiveIntensity: 0.55, roughness: 0.9, side: THREE.BackSide });
-          const hole = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.05, 1.9), [inside, inside, inside, open, open, open]);
-          hole.position.set(0, 1.02, k * 1.9);
-          tun.add(box, hole);
-          box.material = [card, card, card, card, open, open];
+          const lit = new THREE.MeshStandardMaterial({ color: '#c79a62', emissive: '#a8763f', emissiveIntensity: 0.55, roughness: 0.9 });
+          for (const sx of [-1, 1]) {
+            const wall = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.05, 5.7), [sx < 0 ? lit : card, sx < 0 ? card : lit, card, card, card, card]);
+            wall.position.set(sx * 1.275, 1.025, 0);
+            tun.add(wall);
+          }
+          const roof = new THREE.Mesh(new THREE.BoxGeometry(3, 0.55, 5.7), [card, card, card, lit, card, card]);
+          roof.position.set(0, 2.325, 0);
+          tun.add(roof);
         }
       }
       tun.position.copy(f.p); tun.position.y = 0; tun.rotation.y = yaw;

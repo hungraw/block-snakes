@@ -147,8 +147,10 @@ export class Snake {
   // Where the snake stands: beside the track at its own u, so it can slither along with the train.
   place() {
     const f = this.game.curve.frame(this.u);
-    this.group.position.copy(f.p).addScaledVector(f.side, this.lane);
-    this.group.position.y = 0;
+    // on the bridge there is no ground beside the rails, so it rides the rails themselves
+    this.up = Math.min(1, f.p.y / 0.4);
+    this.group.position.copy(f.p).addScaledVector(f.side, this.lane * (1 - this.up));
+    this.group.position.y = f.p.y;
   }
 
   // Head (s = 0) raised like a cobra; the body lies on the floor and trails off sideways in an S.
@@ -156,7 +158,7 @@ export class Snake {
     const H = 0.75 * (1 + this.hiss * 0.35);
     const wave = Math.sin(s * 8 - t * 3.2) * 0.24 * Math.min(1, s * 3);
     const back = (1 - Math.min(1, s * 3)) * (this.hiss * 0.45 - this.flinch * 0.45);
-    out.set(this.out * Math.max(0, s - 0.12) * 2.4, this.R + H * Math.pow(Math.max(0, 1 - s / 0.3), 2), -s * 1.1 + wave + back);
+    out.set(this.out * Math.max(0, s - 0.12) * 2.4 * (1 - 0.75 * this.up), this.R + H * Math.pow(Math.max(0, 1 - s / 0.3), 2), -s * 1.1 + wave + back);
     return out;
   }
 

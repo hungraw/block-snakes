@@ -96,13 +96,15 @@ function startStop(w, s) {
     queue = []; qi = 0;
     hud.where(`${world.name} · ${world.boss.name}`);
     hud.beads(0, 0, PAINT);
-    spawnAt = performance.now() + 900;
+    spawnAt = performance.now() + 600;
+    // start at the next open stretch instead of riding there
+    for (let i = 0; i < 300 && closed(game.u); i++) { game.u = (game.u + 1 / curve.length) % 1; lookSm.set(0, 0, 0); }
   } else {
     queue = world.stops[s].items; qi = 0;
     hud.where(`${world.name} · ${s + 1}`);
     hud.beads(queue.length, 0, PAINT);
     hud.boss(null);
-    spawnAt = performance.now() + (started ? 1200 : 200);
+    spawnAt = performance.now() + (started ? 600 : 200);
     const words = queue.map(itemVoice);
     loadVoice([...new Set(words)]);
   }
@@ -110,15 +112,14 @@ function startStop(w, s) {
 }
 
 function spawnU(dist) {
-  let u = game.u + dist / curve.length;
-  for (let i = 0; i < 50; i++) {
-    const f = curve.frame(u);
-    const nearTunnel = stage.tunnelAts?.some((a) => Math.abs(((u - a + 1.5) % 1) - 0.5) < 3.5 / curve.length);
-    if (f.p.y < 0.05 && !nearTunnel) break;
-    u += 1.5 / curve.length;
-  }
-  return u;
+  // it stands before the next tunnel, never inside or behind it
+  return game.u + Math.min(dist, toTunnel(game.u) - 4.2) / curve.length;
 }
+
+const toTunnel = (u) => Math.min(Infinity, ...(stage.tunnelAts || []).map((a) => curve.ahead(a, u)));
+// A snake needs open track ahead. A boss also needs solid ground, as it is too big for the bridge.
+const closed = (u) => toTunnel(u) < 11.2 || stage.tunnelAts?.some((a) => curve.ahead(a, u) > curve.length - 3.5)
+  || (cur.s === 'boss' && [0, 5, 10, 15].some((d) => curve.frame(u + d / curve.length).p.y > 0.05));
 
 function spawn() {
   if (cur.s === 'boss') {
@@ -165,7 +166,7 @@ function onSnakeGone() {
   } else {
     const r = Math.random();
     say(r < 0.25 ? any('sg') : r < 0.6 ? any('p') : null, { opt: true });
-    spawnAt = performance.now() + 900;
+    spawnAt = performance.now() + 450;
   }
   hud.setNext(null);
 }
@@ -211,7 +212,7 @@ function finishStop(st, boss) {
     hud.showDone({ title: boss ? `You beat ${world.boss.name}!` : 'All done!', stars: st, sub });
     [0, 1, 2].forEach((i) => i < st && setTimeout(() => sfx.star(i), 250 + i * 220));
     if (!boss) say('stopdone');
-  }, boss ? 1400 : 700);
+  }, boss ? 1000 : 500);
 }
 
 function goOn() {
@@ -398,27 +399,26 @@ function loop() {
   lamp.material.emissiveIntensity = 0.8 + Math.min(combo, 12) * 0.3;
   const t = clock.elapsedTime;
   // a snake waits until the train is through any tunnel just ahead, so it is never shot through a wall
-  // likewise it waits until the train has crossed the bridge, rather than spawning far beyond it
-  const tunnelAhead = curve.frame(game.u + 15 / curve.length).p.y > 0.05 || curve.frame(game.u).p.y > 0.05 || stage.tunnelAts?.some((a) => { const d = curve.ahead(a, game.u); return d < 15.5 || d > curve.length - 3.5; });
+  const tunnelAhead = closed(game.u);
   if (mode === 'play' && !paused && !tunnelAhead && (!snake || snake.gone) && performance.now() > spawnAt) spawn();
 
   const ahead = snake && !snake.gone ? curve.ahead(snake.u, game.u) : Infinity;
   const base = settings.speed === 'gentle' ? 3.2 : 4;
   // the train keeps rolling slowly and the snake slithers along beside it, except near a tunnel or the bridge
   let want = mode === 'done' ? base * 0.6 : base;
-  // no snake while crossing the bridge or a tunnel, so the train hurries through
-  if (mode === 'play' && !paused && tunnelAhead && (!snake || snake.gone)) want = base * 1.8;
+  // no snake near a tunnel, so the train hurries through
+  if (mode === 'play' && !paused && tunnelAhead && (!snake || snake.gone)) want = base * 3;
   if (snake && !snake.gone && mode === 'play') {
     // a boss is met at a stop, but one spawned past the bridge is driven up to first
     if (cur.s === 'boss') want = snake.stage === 2 || ahead < 6.5 ? 0 : ahead > 14 ? base * 2.5 : base;
     else if (ahead > 14) want = base * 2.5;
     else if (ahead < 7.5) {
-      const blocked = (u) => curve.frame(u).p.y > 0.05 || stage.tunnelAts?.some((a) => Math.abs(((u - a + 1.5) % 1) - 0.5) < 3.5 / curve.length);
+      const blocked = (u) => stage.tunnelAts?.some((a) => Math.abs(((u - a + 1.5) % 1) - 0.5) < 3.5 / curve.length);
       want = blocked(snake.u + 1 / curve.length) ? 0 : base * 0.4;
       if (want && ahead < 6.5) snake.u = game.u + 6.5 / curve.length;
     }
   }
-  speed += (want - speed) * Math.min(1, dt * 2.5);
+  speed += (want - speed) * Math.min(1, dt * 4);
   game.u = (game.u + (speed * dt) / curve.length) % 1;
 
   const f = curve.frame(game.u);
